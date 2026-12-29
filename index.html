@@ -12,6 +12,7 @@
   header p { margin: 0; color: #c7d2fe; font-size: 0.95rem; }
   main { max-width: 860px; margin: 0 auto; padding: 30px 18px 60px; }
   .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+  .card + .card { margin-top: 22px; }
   .tag { align-self: flex-start; font-size: 0.7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: #eef2ff; color: #3730a3; }
   .card h2 { margin: 0; font-size: 1.25rem; color: #fff; }
   .card p { margin: 0; color: #94a3b8; font-size: 0.94rem; }
@@ -19,6 +20,9 @@
   li { margin-bottom: 4px; }
   .play { display: inline-block; text-align: center; text-decoration: none; font-weight: 700; font-size: 1rem; padding: 12px 18px; border-radius: 10px; background: #6366f1; color: #fff; margin-top: 10px; }
   .play:hover { background: #4f46e5; }
+  .links { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .play.alt { background: #0f766e; }
+  .play.alt:hover { background: #115e59; }
   .note { margin-top: 22px; font-size: 0.82rem; color: #64748b; }
   footer { text-align: center; font-size: 0.78rem; color: #475569; padding: 18px; }
 </style>
@@ -42,6 +46,23 @@
       <li>Works on phones, tablets and classroom laptops</li>
     </ul>
     <a class="play" href="games/dual-game-online.html">Play</a>
+  </div>
+
+  <div class="card">
+    <span class="tag">2 players · breakout rooms</span>
+    <h2>Chomp — The Chocolate Bar Game</h2>
+    <p>The board is already on the screen when the page opens, and the cookies size themselves to fit whatever window or tablet is being used. Take a cookie and everything above and to the right of it goes too — take the poison cookie in the bottom-left corner and you lose.</p>
+    <ul>
+      <li>No setup page: a playable 4 × 5 bar appears right away</li>
+      <li>Square cells grow or shrink to fill the window, from a Zoom tile to a projector</li>
+      <li>Hover previews exactly which cookies will disappear; on a tablet, tap once to preview and again to take</li>
+      <li>Boards from 2 × 2 up to 6 × 7 — small bars are where the strategy shows</li>
+      <li>Undo, New board, full screen</li>
+    </ul>
+    <div class="links">
+      <a class="play" href="games/chomp.html">Play</a>
+      <a class="play alt" href="worksheets/chomp-worksheet.pdf">Student worksheet (PDF)</a>
+    </div>
   </div>
 
   <p class="note">The online game needs internet (the room code travels through a public message relay). The original single-device games are untouched in the <em>classroom-games</em> site.</p>

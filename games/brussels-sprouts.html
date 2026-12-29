@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sprouts — Draw &amp; Mark</title>
+<style>
+  :root {
+    --bg: #0a1020;
+    --bg2: #0e1830;
+    --ink: #e8eefb;
+    --dim: #9fb0cc;
+    --p1: #38bdf8;
+    --p2: #fbbf24;
+    --open: #34d399;
+    --line: #f8fafc;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; height: 100dvh; }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px;
+    background: var(--bg2);
+    border-bottom: 1px solid #1d2b4a;
+    flex-wrap: wrap;
+  }
+  .title { font-weight: 800; font-size: 1.2rem; letter-spacing: -0.01em; line-height: 1.1; flex: 0 1 auto; min-width: 0; }
+  .title span { display: block; font-weight: 500; font-size: 0.68rem; color: var(--dim); letter-spacing: 0.02em; white-space: nowrap; }
+
+  #turn {
+    font-weight: 800;
+    font-size: 1.3rem;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: #15233d;
+    border: 2px solid #253a5e;
+    white-space: nowrap;
+  }
+  #turn.p1 { color: var(--p1); border-color: rgba(56,189,248,.55); }
+  #turn.p2 { color: var(--p2); border-color: rgba(251,191,36,.55); }
+  #turn.win { color: #86efac; border-color: rgba(134,239,172,.6); background: #10291d; }
+
+  .stats { display: flex; gap: 12px; margin-left: auto; flex-wrap: wrap; }
+  .stat { text-align: center; min-width: 58px; }
+  .stat .k { font-size: 0.62rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--dim); }
+  .stat .v { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-left: 6px; }
+  .seeds { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--dim); white-space: nowrap; }
+  .seeds button {
+    width: 32px; height: 32px; border-radius: 8px; border: 1px solid #2a3c5e;
+    background: #13203a; color: var(--ink); font-weight: 700; font-size: 0.85rem; cursor: pointer;
+  }
+  .seeds button.on { background: #1d4ed8; border-color: #60a5fa; }
+  .btn {
+    padding: 7px 11px; border-radius: 10px; border: 1px solid #2a3c5e;
+    background: #13203a; color: var(--ink); font-weight: 700; font-size: 0.82rem; cursor: pointer;
+  }
+  .btn:hover { background: #1a2a49; }
+  .btn.ghost { border-color: #3b2a2a; background: #23161a; }
+
+  main { flex: 1; min-height: 0; position: relative; }
+  canvas { display: block; touch-action: none; cursor: crosshair; }
+
+  footer {
+    padding: 8px 14px;
+    background: var(--bg2);
+    border-top: 1px solid #1d2b4a;
+    font-size: 0.9rem;
+    color: var(--dim);
+  }
+  footer b { color: var(--ink); }
+  footer .msg { color: #fca5a5; }
+  .legend { float: right; opacity: .9; }
+  .dotL { color: var(--open); font-weight: 700; }
+
+  @media (max-width: 820px) {
+    header { gap: 10px; padding: 8px 10px; }
+    .title span { display: none; }
+    #turn { font-size: 1rem; padding: 4px 12px; }
+    .stat { min-width: 52px; }
+    .stat .v { font-size: 1.05rem; }
+    .legend { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">Sprouts<span>Brussels Sprouts — draw a curve, leave a hash mark</span></div>
+    <div id="turn" class="p1">Player 1 to draw</div>
+    <div class="stats">
+      <div class="stat"><div class="k">Spots (V)</div><div class="v" id="sV">1</div></div>
+      <div class="stat"><div class="k">Lines (E)</div><div class="v" id="sE">0</div></div>
+      <div class="stat"><div class="k">Regions (F)</div><div class="v" id="sF">1</div></div>
+      <div class="stat"><div class="k">Open ends</div><div class="v" id="sA">4</div></div>
+      <div class="stat"><div class="k">V − E + F</div><div class="v" id="sX">2</div></div>
+    </div>
+    <div class="actions">
+      <div class="seeds">New board:
+        <button data-seed="1" class="on" title="Start with 1 spot">1</button>
+        <button data-seed="2" title="Start with 2 spots">2</button>
+        <button data-seed="3" title="Start with 3 spots">3</button>
+        <button data-seed="4" title="Start with 4 spots">4</button>
+      </div>
+      <button class="btn" id="undoBtn">Undo</button>
+      <button class="btn ghost" id="resetBtn">Reset</button>
+      <button class="btn" id="fsBtn">Full screen</button>
+    </div>
+  </header>
+
+  <main id="stage"><canvas id="board"></canvas></main>
+
+  <footer>
+    <span id="hint"><b>Press on a bright open end</b>, drag the curve you want, and release on another open end.</span>
+    <span class="legend"><span class="dotL">●</span> open end &nbsp; <span style="color:var(--line)">━</span> your curve &nbsp; <span style="color:var(--line)">/</span> hash mark</span>
+  </footer>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ *
+ * Sprouts — freehand version
+ *  - You draw the curve yourself (press an open end, drag, release on
+ *    another open end). Paths are smoothed and snapped to the ends.
+ *  - Each new spot is marked with a single HASH MARK across the curve
+ *    (never a plus). Its two tips are the new open ends.
+ *  - Curves may not cross existing curves or run through another spot.
+ *  - Stats: V spots, E lines (each curve is 2 lines split at its spot),
+ *           F regions, open ends, and V - E + F.
+ * ------------------------------------------------------------------ */
+const W = 1200, H = 800;      // logical board
+const TICK = 24;              // half length of a hash mark
+const DOT = 8;                // radius of an open-end dot
+const HIT = 28;               // how close to an open end counts as grabbing it
+const SEG = 10;               // resample step for crossing tests
+
+const cvs = document.getElementById('board');
+const ctx = cvs.getContext('2d');
+const stage = document.getElementById('stage');
+
+let scale = 1, offX = 0, offY = 0;
+
+let nSeeds = 1;
+let vertices = [];
+let curves = [];
+let player = 1;
+let history = [];
+let drag = null;
+let hover = null;
+let finished = false;
+let winner = 0;
+
+/* ---------------- geometry helpers ---------------- */
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+function pathLen(pts) {
+  let L = 0;
+  for (let i = 1; i < pts.length; i++) L += dist(pts[i - 1], pts[i]);
+  return L;
+}
+
+function resample(pts, step) {
+  if (pts.length < 2) return pts.slice();
+  const out = [pts[0]];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const seg = dist(a, b);
+    if (seg === 0) continue;
+    let pos = step - carry;
+    while (pos <= seg) {
+      const t = pos / seg;
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      pos += step;
+    }
+    carry = seg - (pos - step);
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function segInt(p1, p2, p3, p4) {
+  const d1x = p2.x - p1.x, d1y = p2.y - p1.y;
+  const d2x = p4.x - p3.x, d2y = p4.y - p3.y;
+  const den = d1x * d2y - d1y * d2x;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((p3.x - p1.x) * d2y - (p3.y - p1.y) * d2x) / den;
+  const u = ((p3.x - p1.x) * d1y - (p3.y - p1.y) * d1x) / den;
+  if (t <= 0.002 || t >= 0.998 || u <= 0.002 || u >= 0.998) return null;
+  return { x: p1.x + t * d1x, y: p1.y + t * d1y };
+}
+
+function nearAnchors(p, anchors, r) {
+  return anchors.some(a => dist(p, a) <= r);
+}
+
+/* ---------------- model ---------------- */
+
+// A vertex is a HASH MARK. For a fresh spot (4 arms) the mark is drawn
+// horizontally and the four arms sit at its two tips and above/below.
+function seedVertex(x, y) {
+  return {
+    x, y, angle: 0, seed: true,
+    arms: [
+      { x: x + TICK, y, free: true },
+      { x, y: y + TICK, free: true },
+      { x: x - TICK, y, free: true },
+      { x, y: y - TICK, free: true }
+    ]
+  };
+}
+
+// A vertex made on a curve: the mark lies ACROSS that curve, and its
+// two tips are the two new open ends.
+function markOnCurve(p, tangent) {
+  const a = tangent + Math.PI / 2;
+  const ca = Math.cos(a), sa = Math.sin(a);
+  return {
+    x: p.x, y: p.y, angle: a, seed: false,
+    arms: [
+      { x: p.x + ca * TICK, y: p.y + sa * TICK, free: true },
+      { x: p.x - ca * TICK, y: p.y - sa * TICK, free: true }
+    ]
+  };
+}
+
+function initGame(n) {
+  nSeeds = n || nSeeds;
+  vertices = [];
+  curves = [];
+  history = [];
+  player = 1;
+  finished = false;
+  winner = 0;
+  drag = null;
+  hover = null;
+  const gap = 300;
+  const startX = W / 2 - ((nSeeds - 1) * gap) / 2;
+  for (let i = 0; i < nSeeds; i++) {
+    const x = startX + i * gap, y = H / 2 + ((i % 2) ? 40 : -40);
+    vertices.push(seedVertex(x, y));
+  }
+  setHint('<b>Press on a bright open end</b>, drag the curve you want, and release on another open end.');
+  updateUI();
+  draw();
+}
+
+/* ---------------- stats ---------------- */
+
+function compCount() {
+  const parent = new Map();
+  for (let i = 0; i < vertices.length; i++) parent.set(i, i);
+  const find = x => {
+    let r = x;
+    while (parent.get(r) !== r) r = parent.get(r);
+    while (parent.get(x) !== r) { const nx = parent.get(x); parent.set(x, r); x = nx; }
+    return r;
+  };
+  const uni = (a, b) => { a = find(a); b = find(b); if (a !== b) parent.set(a, b); };
+  for (const c of curves) { uni(c.a, c.vi); uni(c.b, c.vi); }
+  const roots = new Set();
+  for (let i = 0; i < vertices.length; i++) roots.add(find(i));
+  return roots.size;
+}
+
+function stats() {
+  const V = vertices.length;
+  const E = curves.length * 2;
+  const C = compCount();
+  const F = E - V + 1 + C;
+  let arms = 0;
+  for (const v of vertices) for (const a of v.arms) if (a.free) arms++;
+  return { V, E, F, arms, C, X: V - E + F };
+}
+
+/* ---------------- drawing ---------------- */
+
+function fit() {
+  const box = stage.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = Math.max(240, box.width), cssH = Math.max(200, box.height);
+  cvs.style.width = cssW + 'px';
+  cvs.style.height = cssH + 'px';
+  cvs.width = Math.round(cssW * dpr);
+  cvs.height = Math.round(cssH * dpr);
+  scale = Math.min(cvs.width / W, cvs.height / H);
+  offX = (cvs.width - W * scale) / 2;
+  offY = (cvs.height - H * scale) / 2;
+  draw();
+}
+
+function tracePath(pts) {
+  ctx.beginPath();
+  if (!pts.length) return;
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const m = mid(pts[i], pts[i + 1]);
+    ctx.quadraticCurveTo(pts[i].x, pts[i].y, m.x, m.y);
+  }
+  const last = pts[pts.length - 1];
+  ctx.lineTo(last.x, last.y);
+}
+
+function strokeCurve(pts, color, width, dashed) {
+  tracePath(pts);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  if (dashed) ctx.setLineDash([10, 9]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawVertex(v, vi) {
+  const hx = Math.cos(v.angle) * TICK, hy = Math.sin(v.angle) * TICK;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(v.x - hx, v.y - hy);
+  ctx.lineTo(v.x + hx, v.y + hy);
+  ctx.stroke();
+
+  v.arms.forEach((a, ai) => {
+    const isHover = hover && hover.vi === vi && hover.ai === ai;
+    const r = isHover ? DOT + 4 : DOT;
+    if (isHover) {
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, r + 7, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(52,211,153,.45)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#34d399';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#0a1020';
+    ctx.stroke();
+  });
+}
+
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#0a1020';
+  ctx.fillRect(0, 0, cvs.width, cvs.height);
+  ctx.setTransform(scale, 0, 0, scale, offX, offY);
+
+  // faint board frame
+  ctx.strokeStyle = 'rgba(148,163,184,.16)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, W - 2, H - 2);
+
+  for (const c of curves) strokeCurve(c.pts, c.player === 1 ? '#38bdf8' : '#fbbf24', 6, false);
+
+  if (drag) {
+    const live = drag.pts.concat([drag.ptr]);
+    strokeCurve(live, '#7dd3fc', 5, true);
+  }
+
+  vertices.forEach(drawVertex);
+}
+
+/* ---------------- hit testing ---------------- */
+
+function toLogical(ev) {
+  const r = cvs.getBoundingClientRect();
+  const px = (ev.clientX - r.left) * (cvs.width / r.width);
+  const py = (ev.clientY - r.top) * (cvs.height / r.height);
+  return { x: (px - offX) / scale, y: (py - offY) / scale };
+}
+
+function armAt(p) {
+  let best = null, bd = HIT;
+  vertices.forEach((v, vi) => v.arms.forEach((a, ai) => {
+    if (!a.free) return;
+    const d = dist(p, a);
+    if (d < bd) { bd = d; best = { vi, ai }; }
+  }));
+  return best;
+}
+
+/* ---------------- legality ---------------- */
+
+// Is a drawn path allowed?  No crossing existing curves, no running
+// through the middle of another spot. Anchor proximity is ignored so a
+// curve can leave/arrive at its own open ends.
+function pathFree(pts, skipVertices, anchors) {
+  const dense = resample(pts, SEG);
+  for (const c of curves) {
+    const other = resample(c.pts, SEG);
+    for (let i = 0; i < dense.length - 1; i++) {
+      for (let j = 0; j < other.length - 1; j++) {
+        const ip = segInt(dense[i], dense[i + 1], other[j], other[j + 1]);
+        if (ip && !nearAnchors(ip, anchors, 26)) return false;
+      }
+    }
+  }
+  for (let vi = 0; vi < vertices.length; vi++) {
+    if (skipVertices.indexOf(vi) >= 0) continue;
+    for (const p of dense) {
+      if (nearAnchors(p, anchors, 34)) continue;
+      if (dist(p, vertices[vi]) < TICK * 0.8) return false;
+    }
+  }
+  return true;
+}
+
+function candidatePaths(A, B) {
+  const d = dist(A, B);
+  const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+  const nx = -(B.y - A.y) / (d || 1), ny = (B.x - A.x) / (d || 1);
+  const out = [];
+  for (const k of [0, 0.15, -0.15, 0.35, -0.35, 0.6, -0.6, 0.9, -0.9]) {
+    const cx = mx + nx * d * k, cy = my + ny * d * k;
+    const pts = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      pts.push({
+        x: (1 - t) * (1 - t) * A.x + 2 * (1 - t) * t * cx + t * t * B.x,
+        y: (1 - t) * (1 - t) * A.y + 2 * (1 - t) * t * cy + t * t * B.y
+      });
+    }
+    out.push(pts);
+  }
+  return out;
+}
+
+function anyLegalMove() {
+  const arms = [];
+  vertices.forEach((v, vi) => v.arms.forEach((a, ai) => {
+    if (a.free) arms.push({ vi, ai, x: a.x, y: a.y });
+  }));
+  if (arms.length < 2) return false;
+  for (let i = 0; i < arms.length; i++) {
+    for (let j = i + 1; j < arms.length; j++) {
+      const A = arms[i], B = arms[j];
+      for (const cand of candidatePaths(A, B)) {
+        if (pathFree(cand, [A.vi, B.vi], [A, B])) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/* ---------------- moves ---------------- */
+
+function snapshot() {
+  history.push(JSON.stringify({
+    vertices, curves, player, finished, winner,
+    hint: document.getElementById('hint').innerHTML
+  }));
+  if (history.length > 60) history.shift();
+}
+
+function pointAtHalf(pts) {
+  const total = pathLen(pts);
+  let target = total / 2, acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const seg = dist(pts[i - 1], pts[i]);
+    if (acc + seg >= target) {
+      const t = seg ? (target - acc) / seg : 0;
+      return {
+        p: { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t },
+        ang: Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x)
+      };
+    }
+    acc += seg;
+  }
+  return { p: pts[pts.length - 1], ang: 0 };
+}
+
+function setHint(html) { document.getElementById('hint').innerHTML = html; }
+
+function commitMove(startRef, endRef, pts) {
+  snapshot();
+  vertices[startRef.vi].arms[startRef.ai].free = false;
+  vertices[endRef.vi].arms[endRef.ai].free = false;
+
+  const { p, ang } = pointAtHalf(pts);
+  const v = markOnCurve(p, ang);
+  vertices.push(v);
+
+  curves.push({
+    pts,
+    player,
+    vi: vertices.length - 1,
+    a: startRef.vi,
+    b: endRef.vi
+  });
+
+  player = player === 1 ? 2 : 1;
+
+  const legal = anyLegalMove();
+  finished = !legal;
+  winner = finished ? (player === 1 ? 2 : 1) : 0;
+
+  if (finished) {
+    setHint('<b>No legal curve left</b> — Player ' + winner + ' wins. (V − E + F is still ' + stats().X + '.)');
+  } else {
+    setHint('Nice curve. <b>Player ' + player + '</b> draws next.');
+  }
+  updateUI();
+  draw();
+}
+
+/* ---------------- events ---------------- */
+
+cvs.addEventListener('pointerdown', ev => {
+  if (drag) return;
+  if (finished) {
+    setHint('The game is over — <b>Undo</b> or <b>Reset</b> to play again.');
+    return;
+  }
+  const p = toLogical(ev);
+  const hit = armAt(p);
+  if (!hit) {
+    setHint('Start on a <b>bright open end</b> (the green dots).');
+    return;
+  }
+  ev.preventDefault();
+  try { cvs.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+  const arm = vertices[hit.vi].arms[hit.ai];
+  drag = { vi: hit.vi, ai: hit.ai, pts: [{ x: arm.x, y: arm.y }], ptr: { x: arm.x, y: arm.y }, pid: ev.pointerId };
+  hover = null;
+  setHint('Keep dragging — release on another open end.');
+  draw();
+});
+
+cvs.addEventListener('pointermove', ev => {
+  const p = toLogical(ev);
+  if (drag) {
+    if (ev.pointerId !== drag.pid) return;
+    const last = drag.pts[drag.pts.length - 1];
+    if (dist(last, p) >= 4) drag.pts.push(p);
+    drag.ptr = p;
+    draw();
+  } else {
+    const h = armAt(p);
+    if ((h && (!hover || hover.vi !== h.vi || hover.ai !== h.ai)) || (!h && hover)) {
+      hover = h;
+      cvs.style.cursor = h ? 'pointer' : 'crosshair';
+      draw();
+    } else if (h) {
+      hover = h;
+      cvs.style.cursor = 'pointer';
+    } else {
+      cvs.style.cursor = 'crosshair';
+    }
+  }
+});
+
+function endDrag(ev, cancelled) {
+  if (!drag || ev.pointerId !== drag.pid) return;
+  const d = drag;
+  drag = null;
+  const p = toLogical(ev);
+
+  if (cancelled) { setHint('Curve cancelled.'); draw(); return; }
+
+  const hit = armAt(p);
+  if (!hit || (hit.vi === d.vi && hit.ai === d.ai)) {
+    setHint('Finish on a <b>different open end</b> — the curve was not placed.');
+    draw();
+    return;
+  }
+
+  const A = vertices[d.vi].arms[d.ai];
+  const B = vertices[hit.vi].arms[hit.ai];
+  const pts = d.pts.slice();
+  pts.push({ x: B.x, y: B.y });
+
+  if (pathLen(pts) < 40) {
+    setHint('That curve is very short — drag a bit further between the ends.');
+    draw();
+    return;
+  }
+
+  if (!pathFree(pts, [d.vi, hit.vi], [A, B])) {
+    setHint('That curve <b>crossed a line or a spot</b> — curves may not cross. Try another way round.');
+    draw();
+    return;
+  }
+
+  commitMove({ vi: d.vi, ai: d.ai }, hit, pts);
+}
+
+cvs.addEventListener('pointerup', ev => endDrag(ev, false));
+cvs.addEventListener('pointercancel', ev => endDrag(ev, true));
+
+/* ---------------- UI ---------------- */
+
+function updateUI() {
+  const st = stats();
+  document.getElementById('sV').textContent = st.V;
+  document.getElementById('sE').textContent = st.E;
+  document.getElementById('sF').textContent = st.F;
+  document.getElementById('sA').textContent = st.arms;
+  document.getElementById('sX').textContent = st.X;
+
+  const turn = document.getElementById('turn');
+  if (finished && winner) {
+    turn.textContent = 'Player ' + winner + ' wins';
+    turn.className = 'win';
+  } else {
+    turn.textContent = 'Player ' + player + ' to draw';
+    turn.className = 'p' + player;
+  }
+
+  document.querySelectorAll('.seeds button').forEach(b => {
+    b.classList.toggle('on', parseInt(b.getAttribute('data-seed'), 10) === nSeeds);
+  });
+  document.getElementById('undoBtn').disabled = history.length === 0;
+}
+
+document.querySelectorAll('.seeds button').forEach(b => {
+  b.addEventListener('click', () => {
+    initGame(parseInt(b.getAttribute('data-seed'), 10));
+  });
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => initGame(nSeeds));
+
+document.getElementById('undoBtn').addEventListener('click', () => {
+  if (!history.length) return;
+  const snap = JSON.parse(history.pop());
+  vertices = snap.vertices;
+  curves = snap.curves;
+  player = snap.player;
+  finished = snap.finished;
+  winner = snap.winner;
+  setHint(snap.hint);
+  updateUI();
+  draw();
+});
+
+document.getElementById('fsBtn').addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    (document.documentElement.requestFullscreen || (() => {})).call(document.documentElement);
+  } else if (document.exitFullscreen) {
+    document.exitFullscreen();
+  }
+});
+
+document.addEventListener('keydown', ev => {
+  if (ev.target && /input|select|textarea/i.test(ev.target.tagName)) return;
+  if (ev.key === 'u' || ev.key === 'U') document.getElementById('undoBtn').click();
+  if (ev.key === 'r' || ev.key === 'R') document.getElementById('resetBtn').click();
+  if (ev.key === 'f' || ev.key === 'F') document.getElementById('fsBtn').click();
+  if (ev.key === 'Escape' && drag) { drag = null; setHint('Curve cancelled.'); draw(); }
+});
+
+window.addEventListener('resize', fit);
+if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
+
+initGame(1);
+fit();
+</script>
+</body>
+</html>

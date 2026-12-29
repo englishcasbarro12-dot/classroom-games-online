@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chomp — Classroom Game</title>
+<style>
+  :root {
+    --bg: #120c08;
+    --panel: #1c130c;
+    --ink: #f6ede1;
+    --dim: #c9b6a1;
+    --p1: #34d399;
+    --p2: #c084fc;
+    --gold: #fde68a;
+    --cell: 64px;
+    --gap: 6px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid #33231a;
+    flex-wrap: wrap;
+  }
+  .title { font-size: 1.25rem; font-weight: 800; line-height: 1.05; }
+  .title span { display: block; font-size: 0.76rem; font-weight: 500; color: var(--dim); }
+
+  #turn {
+    font-weight: 800;
+    font-size: 1.3rem;
+    padding: 5px 16px;
+    border-radius: 999px;
+    background: #241811;
+    border: 2px solid #3b2a1e;
+    white-space: nowrap;
+  }
+  #turn.p1 { color: var(--p1); border-color: rgba(52, 211, 153, .6); }
+  #turn.p2 { color: var(--p2); border-color: rgba(192, 132, 252, .6); }
+  #turn.win { color: #fff; background: #14532d; border-color: #34d399; }
+
+  .count { margin-left: auto; text-align: center; }
+  .count .k { font-size: 0.72rem; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+  .count .v { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .field { display: flex; align-items: center; gap: 5px; font-size: 0.75rem; color: var(--dim); white-space: nowrap; }
+  select {
+    background: #2a1c13; color: var(--ink); border: 1px solid #4a3323;
+    border-radius: 8px; padding: 5px 6px; font-weight: 700; font-size: 0.82rem;
+  }
+  .btn {
+    padding: 7px 12px; border-radius: 10px; border: 1px solid #4a3323;
+    background: #2a1c13; color: var(--ink); font-weight: 700; font-size: 0.82rem; cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { background: #3a2719; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.ghost { border-color: #5a3220; background: #2d1a12; }
+
+  main { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px; position: relative; overflow: auto; }
+
+  #tray {
+    outline: none;
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: repeat(var(--cols, 5), var(--cell));
+    grid-template-rows: repeat(var(--rows, 4), var(--cell));
+    padding: var(--gap);
+    background: #2b1a10;
+    border: 2px solid #4a2f1d;
+    border-radius: 16px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .45);
+  }
+
+  .cell {
+    position: relative;
+    touch-action: manipulation;
+    width: var(--cell);
+    height: var(--cell);
+    border-radius: 14%;
+    background: linear-gradient(148deg, #b87340 0%, #8b5127 55%, #6b3c1b 100%);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, .22), inset 0 -3px 6px rgba(0, 0, 0, .35), 0 2px 4px rgba(0, 0, 0, .3);
+    cursor: pointer;
+    transition: transform .08s ease, filter .08s ease, background .08s ease;
+    border: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    touch-action: manipulation;
+  }
+  .cell:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+  .cell.eaten,
+  .cell.eaten.poison {
+    background: transparent;
+    border: 2px dashed rgba(201, 182, 161, .16);
+    box-shadow: none;
+    cursor: default;
+    pointer-events: none;
+  }
+  .cell.eaten svg { display: none; }
+
+  .cell.will-eat {
+    background: linear-gradient(148deg, #fbbf24 0%, #f59e0b 55%, #d97706 100%);
+    box-shadow: inset 0 0 0 3px #fffbeb, 0 0 12px rgba(251, 191, 36, .45);
+    outline: 3px dashed rgba(43, 22, 8, .85);
+    outline-offset: -8px;
+    transform: scale(.94);
+  }
+
+  .cell.poison {
+    background: radial-gradient(circle at 35% 30%, #f87171 0%, #dc2626 45%, #7f1d1d 100%);
+  }
+  .cell.poison.will-eat {
+    box-shadow: inset 0 0 0 3px #fffbeb, 0 0 14px rgba(248, 113, 113, .7);
+    outline: 4px solid #fffbeb;
+    outline-offset: -8px;
+  }
+  .cell svg { width: 68%; height: 68%; display: block; pointer-events: none; }
+
+  /* game over veil */
+  #over {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10, 6, 3, .72);
+    backdrop-filter: blur(2px);
+    padding: 16px;
+    text-align: center;
+  }
+  #over.show { display: flex; }
+  #over .box {
+    background: #241811;
+    border: 2px solid #5a3a25;
+    border-radius: 18px;
+    padding: 22px 26px;
+    max-width: 460px;
+  }
+  #over h2 { margin: 0 0 6px; font-size: clamp(1.4rem, 4vw, 2rem); }
+  #over p { margin: 0 0 16px; color: var(--dim); }
+  #over .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  #over .btn { font-size: 0.95rem; padding: 10px 16px; }
+
+  footer {
+    padding: 8px 14px;
+    background: var(--panel);
+    border-top: 1px solid #33231a;
+    font-size: clamp(0.85rem, 1.3vw, 1.12rem);
+    color: var(--dim);
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+  }
+  footer b { color: var(--ink); }
+  #hint { flex: 1; min-width: 0; }
+  .keys { opacity: .75; white-space: nowrap; }
+  .keys kbd {
+    font-family: inherit; font-size: .78rem; font-weight: 700; color: var(--ink);
+    background: #2a1c13; border: 1px solid #4a3323; border-radius: 5px; padding: 1px 5px;
+  }
+
+  @media (pointer: coarse) {
+    .btn, select { min-height: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cell { transition: none; }
+  }
+  @media (max-width: 720px) {
+    header { gap: 8px; padding: 6px 10px; }
+    #turn { font-size: 1rem; padding: 4px 12px; }
+    .count .v { font-size: 1.05rem; }
+    .keys { display: none; }
+  }
+  @media (max-height: 520px) {
+    header { padding: 5px 10px; }
+    .title span { display: none; }
+    .title { font-size: 1rem; }
+    #turn { font-size: 1rem; padding: 3px 12px; }
+    footer { padding: 5px 10px; font-size: .8rem; }
+    main { padding: 4px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">Chomp<span>Eat a cookie — everything above and to the right goes too</span></div>
+    <div id="turn" class="p1" role="status" aria-live="polite">Player 1</div>
+    <div class="count"><div class="k">Cookies left</div><div class="v" id="left">20</div></div>
+    <div class="actions">
+      <label class="field">Rows
+        <select id="rows" aria-label="Number of rows">
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4" selected>4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+        </select>
+      </label>
+      <label class="field">Cols
+        <select id="cols" aria-label="Number of columns">
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5" selected>5</option>
+          <option value="6">6</option>
+          <option value="7">7</option>
+        </select>
+      </label>
+      <button class="btn" id="undoBtn" disabled>Undo</button>
+      <button class="btn ghost" id="newBtn">New board</button>
+      <button class="btn" id="fsBtn">Full screen</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div id="tray" role="group" aria-label="Chomp board" tabindex="-1"></div>
+    <div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle" aria-describedby="overText">
+      <div class="box">
+        <h2 id="overTitle">Player 2 wins</h2>
+        <p id="overText">Player 1 ate the poison cookie.</p>
+        <div class="row">
+          <button class="btn" id="againBtn">Play again</button>
+          <button class="btn ghost" id="overUndoBtn">Undo that move</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span id="hint"><b>Click a cookie</b> to eat it and every cookie above and to the right. Do not eat the poison.</span>
+    <span class="keys"><kbd>U</kbd> undo <kbd>R</kbd> new board <kbd>F</kbd> full screen <kbd>Esc</kbd> clear preview</span>
+  </footer>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ *
+ * Chomp — responsive classroom board
+ *  - Board is on screen immediately; cells are square and sized to the
+ *    window, so it fits a Zoom tile, a tablet, or a projector.
+ *  - Rows are counted from the bottom: row 0 is the bottom row, so the
+ *    poison cookie sits at the bottom-left corner (row 0, column 0).
+ *  - Eating the cookie at (r, c) removes every live cookie at (r' >= r,
+ *    c' >= c) — the cookie itself plus everything above and to the right.
+ *  - The poison cookie ends the game: whoever eats it loses.
+ *  - Mouse: hover previews the cookies that will be eaten, click commits.
+ *    Touch: first tap previews, second tap on the same cookie commits.
+ * ------------------------------------------------------------------ */
+
+const ROWS_DEFAULT = 4, COLS_DEFAULT = 5;
+
+const stage = document.getElementById('stage');
+const tray = document.getElementById('tray');
+const turnEl = document.getElementById('turn');
+const leftEl = document.getElementById('left');
+const hintEl = document.getElementById('hint');
+const undoBtn = document.getElementById('undoBtn');
+const overEl = document.getElementById('over');
+const overTitle = document.getElementById('overTitle');
+const overText = document.getElementById('overText');
+
+let rows = ROWS_DEFAULT, cols = COLS_DEFAULT;
+let alive = [];         // alive[r][c], r = 0 is the bottom row
+let turn = 1;           // 1 or 2
+let over = false;
+let winner = 0;
+let preview = null;     // { r, c } highlighted by hover / first tap
+let history = [];       // undo stack
+let cells = [];         // cells[r][c] -> button element
+let gestureType = 'mouse';  // pointer type of the gesture in progress
+let resetArmedAt = 0;
+let overReason = '';
+
+/* ---------------- state ---------------- */
+
+function freshAlive(r, c) {
+  const a = [];
+  for (let i = 0; i < r; i++) {
+    const row = [];
+    for (let j = 0; j < c; j++) row.push(true);
+    a.push(row);
+  }
+  return a;
+}
+
+function newBoard(r, c) {
+  rows = r || rows;
+  cols = c || cols;
+  alive = freshAlive(rows, cols);
+  turn = 1;
+  over = false;
+  winner = 0;
+  overReason = '';
+  preview = null;
+  history = [];
+  document.getElementById('rows').value = String(rows);
+  document.getElementById('cols').value = String(cols);
+  buildGrid();
+  tray.focus({ preventScroll: true });
+  render();
+  setHint('<b>Click a cookie</b> to eat it and every cookie above and to the right. Do not eat the poison.');
+}
+
+function setHint(html) { hintEl.innerHTML = html; }
+
+/* ---------------- grid ---------------- */
+
+function buildGrid() {
+  const hadFocus = tray.contains(document.activeElement);
+  tray.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  cells = [];
+  for (let r = 0; r < rows; r++) cells.push([]);
+
+  // Draw top row first; row 0 is the bottom.
+  for (let r = rows - 1; r >= 0; r--) {
+    for (let c = 0; c < cols; c++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cell';
+      b.dataset.r = r;
+      b.dataset.c = c;
+      b.setAttribute('aria-label', 'Row ' + (r + 1) + ', column ' + (c + 1));
+
+      if (r === 0 && c === 0) {
+        b.classList.add('poison');
+        b.innerHTML = skull;
+        b.setAttribute('aria-label', 'Poison cookie');
+      }
+
+      b.addEventListener('click', () => pick(r, c));
+      frag.appendChild(b);
+      cells[r][c] = b;
+    }
+  }
+  tray.appendChild(frag);
+
+  tray.style.setProperty('--rows', rows);
+  tray.style.setProperty('--cols', cols);
+  fit();
+  if (hadFocus) focusFirstLive();
+}
+
+function focusFirstLive() {
+  for (let r = rows - 1; r >= 0; r--) {
+    for (let c = 0; c < cols; c++) {
+      if (alive[r][c]) { cells[r][c].focus({ preventScroll: true }); return; }
+    }
+  }
+}
+
+function focusCell(r, c) {
+  if (r < 0 || c < 0 || r >= rows || c >= cols) return false;
+  if (!alive[r][c] || over) return false;
+  cells[r][c].focus({ preventScroll: true });
+  return true;
+}
+
+const skull = '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+  '<path d="M50 10c-19 0-32 13-32 31 0 11 5 17 11 22v11c0 6 4 9 9 9h3v-9h6v9h6v-9h6v9h3c5 0 9-3 9-9V63c6-5 11-11 11-22 0-18-13-31-32-31z" fill="#fff8f0"/>' +
+  '<circle cx="38" cy="45" r="9" fill="#5a1010"/><circle cx="62" cy="45" r="9" fill="#5a1010"/>' +
+  '<path d="M50 55l-6 9h12z" fill="#5a1010"/>' +
+  '<line x1="44" y1="76" x2="44" y2="84" stroke="#5a1010" stroke-width="3"/>' +
+  '<line x1="50" y1="76" x2="50" y2="84" stroke="#5a1010" stroke-width="3"/>' +
+  '<line x1="56" y1="76" x2="56" y2="84" stroke="#5a1010" stroke-width="3"/></svg>';
+
+function fit() {
+  const cs = getComputedStyle(stage);
+  const pad = parseFloat(cs.paddingTop) || 0;
+  const border = 2;                    // tray border on each side
+  const availW = stage.clientWidth - pad * 2;
+  const availH = stage.clientHeight - pad * 2;
+  if (availW <= 0 || availH <= 0) return;
+
+  let gap = 6;
+  const solve = g => Math.floor(Math.min(
+    (availW - 2 * border - 2 * g - (cols - 1) * g) / cols,
+    (availH - 2 * border - 2 * g - (rows - 1) * g) / rows
+  ));
+  let cell = solve(gap);
+  gap = Math.max(3, Math.min(10, Math.round(cell * 0.09)));
+  cell = solve(gap);
+
+  // small windows get small cookies (main scrolls rather than clip); big ones grow
+  cell = Math.max(8, Math.min(cell, 150));
+  tray.style.setProperty('--cell', cell + 'px');
+  tray.style.setProperty('--gap', gap + 'px');
+}
+
+/* ---------------- rendering ---------------- */
+
+function liveCount() {
+  let n = 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (alive[r][c]) n++;
+  return n;
+}
+
+function regionSize(r, c) {
+  let n = 0;
+  for (let i = r; i < rows; i++) for (let j = c; j < cols; j++) if (alive[i][j]) n++;
+  return n;
+}
+
+function render() {
+  const inPreview = preview && !over;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const b = cells[r][c];
+      if (!b) continue;
+      const on = alive[r][c];
+      const playable = on && !over;
+      b.classList.toggle('eaten', !on);
+      b.tabIndex = playable ? 0 : -1;
+      b.setAttribute('aria-disabled', playable ? 'false' : 'true');
+      b.setAttribute('aria-label', (r === 0 && c === 0 ? 'Poison cookie' : 'Row ' + (r + 1) + ', column ' + (c + 1)) + (on ? '' : ' (eaten)'));
+      let hot = false;
+      if (inPreview && r >= preview.r && c >= preview.c) hot = true;
+      b.classList.toggle('will-eat', !!(on && hot));
+    }
+  }
+
+  const n = liveCount();
+  leftEl.textContent = n;
+  overEl.classList.toggle('show', over);
+
+  if (over) {
+    turnEl.textContent = 'Player ' + winner + ' wins';
+    turnEl.className = 'win';
+    overTitle.textContent = 'Player ' + winner + ' wins';
+    overText.textContent = overReason;
+  } else {
+    turnEl.textContent = 'Player ' + turn;
+    turnEl.className = 'p' + turn;
+  }
+
+  undoBtn.disabled = history.length === 0;
+  updateHint();
+}
+
+function updateHint() {
+  // gestureType is set on pointerdown; for hover-only previews it stays 'mouse'.
+  if (over) return;
+  if (preview && alive[preview.r][preview.c]) {
+    const n = regionSize(preview.r, preview.c);
+    const poison = preview.r === 0 && preview.c === 0;
+    setHint(poison
+      ? '<b style="color:#fca5a5">That is the poison cookie</b> — taking it loses the game.'
+      : 'That would eat <b>' + n + '</b> cookie' + (n === 1 ? '' : 's') + ' above and to the right.' +
+        (gestureType === 'mouse' ? ' Click to take them.' : ' Tap the same cookie again to take them.'));
+  } else {
+    setHint('<b>Click a cookie</b> to eat it and every cookie above and to the right. Do not eat the poison.');
+  }
+}
+
+/* ---------------- interaction ---------------- */
+
+function previewCell(r, c) {
+  if (over || !alive[r][c]) return;
+  if (preview && preview.r === r && preview.c === c) return;
+  preview = { r, c };
+  render();
+}
+
+function pick(r, c) {
+  if (over || !alive[r][c]) return;
+
+  const same = preview && preview.r === r && preview.c === c;
+
+  // Touch / pen: first tap previews, second tap on the same cookie commits.
+  if (gestureType !== 'mouse' && !same) {
+    preview = { r, c };
+    render();
+    return;
+  }
+
+  commit(r, c);
+}
+
+function commit(r, c) {
+  history.push({
+    alive: alive.map(row => row.slice()),
+    turn,
+    over,
+    winner,
+    reason: overReason
+  });
+
+  for (let i = r; i < rows; i++) for (let j = c; j < cols; j++) alive[i][j] = false;
+  preview = null;
+
+  if (r === 0 && c === 0) {
+    over = true;
+    winner = turn === 1 ? 2 : 1;
+    overReason = 'Player ' + turn + ' ate the poison cookie.';
+    setHint('<b>Player ' + winner + ' wins</b> — Player ' + turn + ' ate the poison cookie.');
+  } else {
+    turn = turn === 1 ? 2 : 1;
+  }
+
+  render();
+  if (over) document.getElementById('againBtn').focus({ preventScroll: true });
+}
+
+function undo() {
+  if (!history.length) return;
+  const wasOver = over;
+  const s = history.pop();
+  alive = s.alive;
+  turn = s.turn;
+  over = s.over;
+  winner = s.winner;
+  overReason = s.reason;
+  preview = null;
+  render();
+  if (wasOver) undoBtn.focus({ preventScroll: true });
+}
+
+/* ---------------- wiring ---------------- */
+
+function clearPreview() {
+  if (preview) { preview = null; render(); }
+}
+
+// Mouse hover: derive the preview from whatever is under the pointer, so it
+// clears when the cursor lands on an eaten cell (those have pointer-events none).
+tray.addEventListener('pointermove', ev => {
+  if (ev.pointerType !== 'mouse' || dragGesture) return;
+  const cell = ev.target.closest ? ev.target.closest('.cell') : null;
+  if (!cell) { clearPreview(); return; }
+  previewCell(parseInt(cell.dataset.r, 10), parseInt(cell.dataset.c, 10));
+});
+
+tray.addEventListener('pointerleave', ev => {
+  if (ev.pointerType === 'mouse') clearPreview();
+});
+
+let dragGesture = false;
+tray.addEventListener('pointerdown', ev => {
+  gestureType = ev.pointerType || 'mouse';
+  dragGesture = true;
+}, true);
+['pointerup', 'pointercancel'].forEach(t => tray.addEventListener(t, () => { dragGesture = false; }, true));
+
+// Arrow keys move between live cookies
+tray.addEventListener('keydown', ev => {
+  const cell = ev.target.closest ? ev.target.closest('.cell') : null;
+  if (!cell) return;
+  const r = parseInt(cell.dataset.r, 10), c = parseInt(cell.dataset.c, 10);
+  const dr = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0, ArrowRight: 0 }[ev.key];
+  if (dr === undefined) return;
+  const dc = ev.key === 'ArrowLeft' ? -1 : ev.key === 'ArrowRight' ? 1 : 0;
+  ev.preventDefault();
+  for (let step = 1; step < Math.max(rows, cols) + 1; step++) {
+    if (focusCell(r + dr * step, c + dc * step)) return;
+  }
+});
+
+let resizeRaf = 0;
+function scheduleFit() {
+  if (resizeRaf) return;
+  resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; fit(); });
+}
+window.addEventListener('resize', scheduleFit);
+if (window.ResizeObserver) new ResizeObserver(scheduleFit).observe(stage);
+
+function inProgress() { return history.length > 0 && !over; }
+function confirmDiscard() {
+  return !inProgress() || confirm('Start a new board? The game in progress will be cleared.');
+}
+document.getElementById('rows').addEventListener('change', ev => {
+  if (!confirmDiscard()) { ev.target.value = String(rows); return; }
+  newBoard(parseInt(ev.target.value, 10), cols);
+});
+document.getElementById('cols').addEventListener('change', ev => {
+  if (!confirmDiscard()) { ev.target.value = String(cols); return; }
+  newBoard(rows, parseInt(ev.target.value, 10));
+});
+document.getElementById('newBtn').addEventListener('click', () => { if (confirmDiscard()) newBoard(rows, cols); });
+document.getElementById('againBtn').addEventListener('click', () => newBoard(rows, cols));
+document.getElementById('undoBtn').addEventListener('click', undo);
+document.getElementById('overUndoBtn').addEventListener('click', undo);
+
+const fsBtn = document.getElementById('fsBtn');
+if (!document.documentElement.requestFullscreen) fsBtn.hidden = true;
+fsBtn.addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    const req = document.documentElement.requestFullscreen();
+    if (req && req.catch) req.catch(() => { fsBtn.textContent = 'Full screen blocked'; });
+  } else if (document.exitFullscreen) {
+    document.exitFullscreen();
+  }
+});
+
+document.addEventListener('keydown', ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+  if (ev.target && /input|select|textarea/i.test(ev.target.tagName)) return;
+  if (ev.key === 'u' || ev.key === 'U') undo();
+  if (ev.key === 'r' || ev.key === 'R' || ev.key === 'n' || ev.key === 'N') {
+    if (inProgress()) {
+      if (Date.now() - resetArmedAt < 3000) { resetArmedAt = 0; newBoard(rows, cols); }
+      else {
+        resetArmedAt = Date.now();
+        setHint('Press <b>R</b> again within 3 seconds to clear the game in progress.');
+      }
+    } else newBoard(rows, cols);
+  }
+  if (ev.key === 'f' || ev.key === 'F') fsBtn.click();
+  if (ev.key === 'Escape') { ev.preventDefault(); resetArmedAt = 0; clearPreview(); }
+});
+
+document.addEventListener('fullscreenchange', () => {
+  fsBtn.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+  scheduleFit();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleFit(); });
+
+newBoard(ROWS_DEFAULT, COLS_DEFAULT);
+</script>
+</body>
+</html>
