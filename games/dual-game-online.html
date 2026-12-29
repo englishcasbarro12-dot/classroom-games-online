@@ -492,6 +492,8 @@ let roomCode = '';
 let netNote = '';
 let clientId = 'dgb_' + Math.random().toString(16).slice(2, 12);
 let connectedToOpponent = false;
+let helloTimer = null;
+let hostPulse = null;
 
 function code4() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -528,6 +530,24 @@ function broadcastIfHost() {
   if (netRole === 'host') publish({ t: 'state', s: serialState() });
 }
 
+function startHelloRetry() {
+  if (helloTimer) clearInterval(helloTimer);
+  helloTimer = setInterval(() => {
+    if (connectedToOpponent || netRole === 'local' || netRole === 'host') {
+      clearInterval(helloTimer); helloTimer = null; return;
+    }
+    publish(netRole === 'watch' ? { t: 'hello', watch: true } : { t: 'hello' });
+  }, 2000);
+}
+
+function startHostPulse() {
+  if (hostPulse) clearInterval(hostPulse);
+  hostPulse = setInterval(() => {
+    if (netRole !== 'host' || !S) return;
+    publish({ t: 'state', s: serialState() });
+  }, 2500);
+}
+
 function brokerConnect() {
   const client = mqtt.connect(BROKER_URL, {
     clientId: clientId,
@@ -542,14 +562,17 @@ function brokerConnect() {
       if (netRole === 'host') {
         netNote = 'Room ' + roomCode + ' open - waiting for Player 2';
         setLobbyStatus('Room ' + roomCode + ' is open. Waiting for Player 2…');
+        startHostPulse();
         render();
       } else if (netRole === 'guest') {
         netNote = 'Joining room ' + roomCode + '...';
         publish({ t: 'hello' });
+        startHelloRetry();
         render();
       } else if (netRole === 'watch') {
         netNote = 'Watching room ' + roomCode + '...';
         publish({ t: 'hello', watch: true });
+        startHelloRetry();
         render();
       }
     });
@@ -591,6 +614,7 @@ function onBrokerMessage(d) {
   if (d.t === 'state') {
     if (netRole === 'guest' || netRole === 'watch') {
       connectedToOpponent = true;
+      if (helloTimer) { clearInterval(helloTimer); helloTimer = null; }
       netNote = netRole === 'watch' ? 'Spectating' : 'Connected';
       setLobbyStatus('Connected.');
       hideLobby();
@@ -690,6 +714,8 @@ function startWatch(code) {
 
 function teardownNet() {
   try { if (broker) broker.end(true); } catch (e) { /* ignore */ }
+  if (helloTimer) { clearInterval(helloTimer); helloTimer = null; }
+  if (hostPulse) { clearInterval(hostPulse); hostPulse = null; }
   broker = null;
   connectedToOpponent = false;
   netNote = '';
