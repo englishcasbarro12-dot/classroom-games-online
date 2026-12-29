@@ -356,6 +356,7 @@ function finishGame(text) {
   S.gameOver = true;
   S.overText = text;
   addLog('Game over: ' + text, 'warn');
+  if (!overShown) { overShown = true; showOver(); }
 }
 
 // Called after a move is applied. Decides who moves next or ends the game.
@@ -495,6 +496,7 @@ let connectedToOpponent = false;
 let helloTimer = null;
 let hostPulse = null;
 let joinTimer = null;
+let overShown = false;
 
 function code4() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -512,15 +514,17 @@ function serialState() {
 }
 
 function adoptState(remote) {
-  const wasOver = !!(S && S.gameOver);
   S = {
     goGrid: remote.goGrid, domGrid: remote.domGrid, goTurn: remote.goTurn, domTurn: remote.domTurn,
     goCaptures: remote.goCaptures, playerToMove: remote.playerToMove, activeMode: remote.activeMode,
     gameOver: remote.gameOver, overText: remote.overText, passes: remote.passes, log: remote.log
   };
   render();
-  if (S.gameOver && !wasOver) showOver();
-  else if (!S.gameOver) document.getElementById('overModal').classList.add('hidden');
+  if (S.gameOver && !overShown) { showOver(); overShown = true; }
+  else if (!S.gameOver) {
+    overShown = false;
+    document.getElementById('overModal').classList.add('hidden');
+  }
 }
 
 function publish(obj) {
@@ -535,8 +539,12 @@ function broadcastIfHost() {
 
 function startHelloRetry() {
   if (helloTimer) clearInterval(helloTimer);
+  const startedAt = Date.now();
   helloTimer = setInterval(() => {
     if (connectedToOpponent || netRole === 'local' || netRole === 'host') {
+      clearInterval(helloTimer); helloTimer = null; return;
+    }
+    if (Date.now() - startedAt > 60000) {          // give up after a minute of silence
       clearInterval(helloTimer); helloTimer = null; return;
     }
     publish(netRole === 'watch' ? { t: 'hello', watch: true } : { t: 'hello' });
@@ -586,6 +594,7 @@ function brokerConnect() {
     onBrokerMessage(d);
   });
   client.on('close', () => {
+    if (broker !== client) return;
     if (netRole === 'guest' || netRole === 'watch') connectedToOpponent = false;
     if (netRole !== 'local') { netNote = 'Connection lost - reconnecting…'; render(); }
   });
@@ -618,9 +627,18 @@ function onBrokerMessage(d) {
   if (d.t === 'state') {
     if (netRole === 'guest' || netRole === 'watch') {
       const st = d.s;
-      if (!st || !Array.isArray(st.goGrid) || !Array.isArray(st.domGrid) || !Array.isArray(st.log)) return;
+      const okState = !!st &&
+        Array.isArray(st.goGrid) && st.goGrid.length === GO_SIZE &&
+        st.goGrid.every(r => Array.isArray(r) && r.length === GO_SIZE) &&
+        Array.isArray(st.domGrid) && st.domGrid.length === DOM_SIZE &&
+        st.domGrid.every(r => Array.isArray(r) && r.length === DOM_SIZE) &&
+        !!st.goCaptures && typeof st.goCaptures.B === 'number' && typeof st.goCaptures.W === 'number' &&
+        Array.isArray(st.log) && st.log.every(e => e && typeof e.msg === 'string') &&
+        (st.playerToMove === 1 || st.playerToMove === 2);
+      if (!okState) return;
       connectedToOpponent = true;
       if (helloTimer) { clearInterval(helloTimer); helloTimer = null; }
+      if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
       netNote = netRole === 'watch' ? 'Spectating' : 'Connected';
       setLobbyStatus('Connected.');
       hideLobby();
@@ -689,8 +707,7 @@ function startGuest(code) {
   const myCode = roomCode;
   joinTimer = setTimeout(() => {
     joinTimer = null;
-    if (netRole === 'guest' && roomCode === myCode && !connectedToOpponent) {
-      if (helloTimer) { clearInterval(helloTimer); helloTimer = null; }
+    if (netRole === 'guest' && roomCode === myCode && !connectedToOpponent && broker && broker.connected) {
       setLobbyStatus('No game answered with code ' + myCode + '. Check the letters with Player 1 and try again.');
       netNote = 'No answer from room ' + myCode;
       render();
@@ -717,8 +734,7 @@ function startWatch(code) {
   const myCode = roomCode;
   joinTimer = setTimeout(() => {
     joinTimer = null;
-    if (netRole === 'watch' && roomCode === myCode && !connectedToOpponent) {
-      if (helloTimer) { clearInterval(helloTimer); helloTimer = null; }
+    if (netRole === 'watch' && roomCode === myCode && !connectedToOpponent && broker && broker.connected) {
       setLobbyStatus('No game answered with code ' + myCode + '.');
       netNote = 'No answer from room ' + myCode;
       render();
@@ -733,6 +749,7 @@ function teardownNet() {
   if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
   broker = null;
   connectedToOpponent = false;
+  overShown = false;
   netNote = '';
 }
 
@@ -744,6 +761,7 @@ function newGame(mode) {
   goHistory = [goKey(S.goGrid)];
   hovered = null;
   addLog('New game. ' + SIDE[1].name + ' starts as Black / Vertical.', 'system');
+  overShown = false;
   document.getElementById('overModal').classList.add('hidden');
   render();
 }
