@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dual-Game Online: Go + Domineering</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  body { font-family: 'Inter', system-ui, sans-serif; user-select: none; }
+  .board-surface {
+    background: #e4ad6d;
+    background-image:
+      radial-gradient(ellipse at center, rgba(255,255,255,0.15) 0%, rgba(0,0,0,0.15) 100%),
+      repeating-linear-gradient(45deg, rgba(160, 82, 45, 0.05) 0px, rgba(160, 82, 45, 0.05) 2px, transparent 2px, transparent 10px);
+    box-shadow: 0 20px 30px -10px rgba(0,0,0,0.4), inset 0 0 15px rgba(0,0,0,0.2);
+  }
+</style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+
+<header class="bg-slate-800/80 border-b border-slate-700/60 sticky top-0 z-30 px-4 py-3 shadow-lg">
+  <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-600 to-indigo-600 flex items-center justify-center font-black text-xl border border-amber-400/30">☯</div>
+      <div>
+        <h1 class="text-lg font-bold text-white">Dual-Game Online</h1>
+        <p class="text-[11px] text-slate-400">Go on the points · Domineering on the cells · 2 players</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap">
+      <span id="roomChip" class="hidden text-xs font-mono bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5"></span>
+      <span id="youChip" class="hidden text-xs bg-indigo-900/50 border border-indigo-700 text-indigo-200 rounded-lg px-3 py-1.5"></span>
+      <button id="rulesBtn" class="px-3 py-1.5 text-xs font-medium bg-slate-700 hover:bg-slate-600 rounded-lg border border-slate-600">Rules</button>
+      <button id="lobbyBtn" class="px-3 py-1.5 text-xs font-medium bg-slate-700 hover:bg-slate-600 rounded-lg border border-slate-600">Lobby</button>
+      <button id="resetBtn" class="px-3 py-1.5 text-xs font-medium bg-rose-600/80 hover:bg-rose-500 rounded-lg border border-rose-500/50">New Game</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 py-5 w-full flex-grow flex flex-col lg:flex-row gap-5 items-start justify-center">
+
+  <!-- Left panel -->
+  <aside class="w-full lg:w-72 flex flex-col gap-4">
+    <div class="bg-slate-800 border border-slate-700/80 rounded-2xl p-4 shadow-xl">
+      <div class="text-[10px] uppercase font-bold tracking-wider text-slate-400 mb-1">Turn</div>
+      <div id="turnText" class="text-lg font-extrabold text-white leading-tight">—</div>
+      <div id="turnSub" class="text-xs text-slate-400 mt-1">—</div>
+      <div id="netStatus" class="text-[11px] text-slate-500 mt-2"></div>
+    </div>
+
+    <div class="bg-slate-800 border border-slate-700/80 rounded-2xl p-4 shadow-xl">
+      <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Game Mode</h2>
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-900 p-1.5 rounded-xl border border-slate-700/60">
+        <button data-mode="go" class="modeBtn py-2 text-[11px] font-semibold rounded-lg text-slate-400 hover:text-white">Go only</button>
+        <button data-mode="dual" class="modeBtn py-2 text-[11px] font-semibold rounded-lg text-slate-400 hover:text-white">Dual</button>
+        <button data-mode="dom" class="modeBtn py-2 text-[11px] font-semibold rounded-lg text-slate-400 hover:text-white">Domineering</button>
+      </div>
+      <div class="mt-3 space-y-2">
+        <label class="flex items-center justify-between bg-slate-900/60 px-3 py-2 rounded-lg border border-slate-700/40 text-xs text-slate-300">
+          <span>Go stones</span><input type="checkbox" id="layerGo" checked class="w-4 h-4 accent-amber-500">
+        </label>
+        <label class="flex items-center justify-between bg-slate-900/60 px-3 py-2 rounded-lg border border-slate-700/40 text-xs text-slate-300">
+          <span>Dominoes</span><input type="checkbox" id="layerDom" checked class="w-4 h-4 accent-indigo-500">
+        </label>
+      </div>
+    </div>
+
+    <div class="bg-slate-800 border border-slate-700/80 rounded-2xl p-4 shadow-xl">
+      <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-2">Score Board</h2>
+      <div class="grid grid-cols-2 gap-2 text-center">
+        <div class="bg-slate-900/80 p-2 rounded-xl border border-slate-700/50">
+          <div class="text-[10px] uppercase font-bold text-slate-400">Black captured</div>
+          <div id="blackCaptures" class="text-lg font-extrabold text-amber-200">0</div>
+        </div>
+        <div class="bg-slate-900/80 p-2 rounded-xl border border-slate-700/50">
+          <div class="text-[10px] uppercase font-bold text-slate-400">White captured</div>
+          <div id="whiteCaptures" class="text-lg font-extrabold text-amber-200">0</div>
+        </div>
+        <div class="bg-slate-900/80 p-2 rounded-xl border border-slate-700/50">
+          <div class="text-[10px] uppercase font-bold text-indigo-300">Vertical moves left</div>
+          <div id="vertMovesLeft" class="text-lg font-extrabold text-indigo-200">36</div>
+        </div>
+        <div class="bg-slate-900/80 p-2 rounded-xl border border-slate-700/50">
+          <div class="text-[10px] uppercase font-bold text-amber-300">Horizontal moves left</div>
+          <div id="horizMovesLeft" class="text-lg font-extrabold text-amber-200">36</div>
+        </div>
+      </div>
+      <button id="passBtn" class="mt-3 w-full py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold border border-slate-600">Pass Go turn</button>
+    </div>
+  </aside>
+
+  <!-- Board -->
+  <div class="order-first lg:order-none flex-grow flex flex-col items-center justify-center w-full max-w-[620px]">
+    <div class="w-full p-4 md:p-5 rounded-3xl bg-slate-800/90 border border-slate-700/80 shadow-2xl flex flex-col items-center">
+      <div id="boardContainer" class="relative w-full aspect-square max-w-[540px] board-surface rounded-2xl p-3 border-4 border-amber-900/60 shadow-2xl overflow-hidden cursor-pointer">
+        <svg id="boardSvg" class="w-full h-full block" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="w-full mt-3 flex items-center justify-between text-[11px] text-slate-400 px-1">
+        <span>9×9 cells (dominoes) · 10×10 points (stones)</span>
+        <span id="hoverText" class="font-mono text-slate-300">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: log -->
+  <aside class="w-full lg:w-64">
+    <div class="bg-slate-800 border border-slate-700/80 rounded-2xl p-4 shadow-xl flex flex-col h-[480px]">
+      <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Move history</h2>
+      <div id="logList" class="flex-grow overflow-y-auto space-y-1.5 text-[11px] font-mono pr-1"></div>
+    </div>
+  </aside>
+</main>
+
+<!-- Lobby modal -->
+<div id="lobbyModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+  <div class="bg-slate-800 border border-slate-700 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5">
+    <div>
+      <h2 class="text-xl font-black text-white">Play Dual-Game</h2>
+      <p class="text-xs text-slate-400 mt-1">Two players: <span class="text-amber-300 font-semibold">Player 1 = Black · Vertical</span> and <span class="text-indigo-300 font-semibold">Player 2 = White · Horizontal</span>.</p>
+    </div>
+
+    <div class="space-y-2.5">
+      <button id="btnLocal" class="w-full py-2.5 bg-slate-700 hover:bg-slate-600 text-white font-semibold text-sm rounded-xl border border-slate-600">Play on this device (pass &amp; play)</button>
+      <button id="btnHost" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm rounded-xl">Create online game (you are Player 1)</button>
+      <div class="flex gap-2">
+        <input id="joinCode" maxlength="4" placeholder="CODE" class="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm font-mono uppercase tracking-widest text-center text-white placeholder-slate-500">
+        <button id="btnJoin" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm rounded-xl">Join</button>
+      </div>
+    </div>
+
+    <div id="lobbyStatus" class="text-xs text-slate-400 min-h-[1.25rem]"></div>
+    <div id="hostBox" class="hidden bg-slate-900 border border-indigo-700/60 rounded-2xl p-4 text-center space-y-1">
+      <div class="text-[11px] uppercase tracking-wider text-slate-400">Room code</div>
+      <div id="roomCodeBig" class="text-4xl font-black tracking-[0.3em] text-white"></div>
+      <div class="text-[11px] text-slate-400">Other student: open this site, type the code, press Join.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Rules modal -->
+<div id="rulesModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div class="bg-slate-800 border border-slate-700 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+    <button id="closeRules" class="absolute top-4 right-4 text-slate-400 hover:text-white p-2 rounded-full hover:bg-slate-700">✕</button>
+    <h2 class="text-xl font-bold text-white mb-3">How to play</h2>
+    <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+      <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-700/60">
+        <h3 class="font-bold text-amber-300 text-sm mb-1">Two players</h3>
+        <p><strong>Player 1</strong> places <strong>Black</strong> Go stones and <strong>Vertical</strong> dominoes. <strong>Player 2</strong> places <strong>White</strong> Go stones and <strong>Horizontal</strong> dominoes. Players take turns; on your turn you make one move in whichever game is waiting for your side.</p>
+      </div>
+      <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-700/60">
+        <h3 class="font-bold text-indigo-300 text-sm mb-1">Domineering</h3>
+        <p>On the 9×9 cells. Vertical player covers two cells stacked ⟂; Horizontal player covers two side by side. One domino per turn; no overlaps. A player with no legal placement loses.</p>
+      </div>
+      <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-700/60">
+        <h3 class="font-bold text-amber-300 text-sm mb-1">Go</h3>
+        <p>On the 10×10 line intersections. Stones are captured when a connected group has no empty adjacent points left. Suicide is illegal and a simple ko rule stops immediate recaptures. Passing twice ends the game and the score is counted by area (stones on the board plus empty territory each colour surrounds); no komi.</p>
+      </div>
+      <div class="bg-indigo-950/40 p-3 rounded-xl border border-indigo-700/50">
+        <h3 class="font-bold text-indigo-200 text-sm mb-1">Online</h3>
+        <p>One student creates a game and reads out the 4-letter room code. The other joins with that code. The room creator is Player 1. Only the player whose turn it is can move. Both players see the same board after every move.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Game over modal -->
+<div id="overModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div class="bg-slate-800 border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+    <div class="w-16 h-16 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-3xl mx-auto border border-amber-500/30">🏆</div>
+    <h2 id="overTitle" class="text-2xl font-black text-white">Game over</h2>
+    <p id="overText" class="text-sm text-slate-300"></p>
+    <button id="overClose" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs rounded-xl">Dismiss</button>
+  </div>
+</div>
+
+<footer class="bg-slate-950 border-t border-slate-800 py-3 text-center text-[11px] text-slate-500">
+  Dual-Game Online · Go + Domineering
+</footer>
+
+<script>
+/* ============================================================
+   Constants and helpers
+   ============================================================ */
+const GO_SIZE = 10;   // 10x10 intersections
+const DOM_SIZE = 9;   // 9x9 cells
+const PAD = 70;
+const VIEW = 1000;
+const CELL = (VIEW - 2 * PAD) / DOM_SIZE;
+
+const SIDE = {
+  1: { go: 'B', dom: 'V', name: 'Player 1', goName: 'Black', domName: 'Vertical' },
+  2: { go: 'W', dom: 'H', name: 'Player 2', goName: 'White', domName: 'Horizontal' }
+};
+const other = p => (p === 1 ? 2 : 1);
+
+/* ============================================================
+   Game state
+   ============================================================ */
+let S = null;              // current position (synced)
+let goHistory = [];        // board keys for ko (host/local only)
+let hovered = null;        // {type:'intersection'|'cell', r, c}
+let showGoLayer = true;
+let showDomLayer = true;
+
+function newState(mode) {
+  const s = {
+    goGrid: Array.from({ length: GO_SIZE }, () => Array(GO_SIZE).fill(null)),
+    domGrid: Array.from({ length: DOM_SIZE }, () => Array(DOM_SIZE).fill(null)),
+    goTurn: 'B',
+    domTurn: 'V',
+    goCaptures: { B: 0, W: 0 },
+    playerToMove: 1,
+    activeMode: mode || 'dual',
+    gameOver: false,
+    overText: '',
+    passes: 0,
+    log: []
+  };
+  return s;
+}
+
+function goKey(grid) {
+  return grid.map(row => row.map(v => v || '.').join('')).join('/');
+}
+
+/* ============================================================
+   Go rules
+   ============================================================ */
+function neighborsGO(r, c) {
+  const out = [];
+  if (r > 0) out.push([r - 1, c]);
+  if (r < GO_SIZE - 1) out.push([r + 1, c]);
+  if (c > 0) out.push([r, c - 1]);
+  if (c < GO_SIZE - 1) out.push([r, c + 1]);
+  return out;
+}
+
+function groupAt(grid, r, c, color) {
+  const seen = new Set();
+  const stack = [[r, c]];
+  const stones = [];
+  let libs = 0;
+  const libSeen = new Set();
+  while (stack.length) {
+    const [cr, cc] = stack.pop();
+    const k = cr + ',' + cc;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    stones.push([cr, cc]);
+    for (const [nr, nc] of neighborsGO(cr, cc)) {
+      const v = grid[nr][nc];
+      if (v === null) {
+        const lk = nr + ',' + nc;
+        if (!libSeen.has(lk)) { libSeen.add(lk); libs++; }
+      } else if (v === color) {
+        stack.push([nr, nc]);
+      }
+    }
+  }
+  return { stones, libs };
+}
+
+// Evaluate a Go move on a copy of the grid; returns {ok, grid, captured, key, why}
+function evalGoMove(grid, color, r, c) {
+  if (grid[r][c] !== null) return { ok: false, why: 'occupied' };
+  const g = grid.map(row => row.slice());
+  g[r][c] = color;
+  const opp = color === 'B' ? 'W' : 'B';
+  const removed = new Set();
+  for (const [nr, nc] of neighborsGO(r, c)) {
+    if (g[nr][nc] === opp) {
+      const grp = groupAt(g, nr, nc, opp);
+      if (grp.libs === 0) {
+        for (const [sr, sc] of grp.stones) removed.add(sr + ',' + sc);
+      }
+    }
+  }
+  for (const key of removed) {
+    const [sr, sc] = key.split(',').map(Number);
+    g[sr][sc] = null;
+  }
+  const own = groupAt(g, r, c, color);
+  if (own.libs === 0) return { ok: false, why: 'suicide' };
+  const key = goKey(g);
+  if (goHistory.length >= 2 && key === goHistory[goHistory.length - 2]) {
+    return { ok: false, why: 'ko' };
+  }
+  return { ok: true, grid: g, captured: removed.size, key };
+}
+
+function goMovesExist(color) {
+  for (let r = 0; r < GO_SIZE; r++) {
+    for (let c = 0; c < GO_SIZE; c++) {
+      if (S.goGrid[r][c] === null && evalGoMove(S.goGrid, color, r, c).ok) return true;
+    }
+  }
+  return false;
+}
+
+/* ============================================================
+   Domineering rules
+   ============================================================ */
+function isVertOrient(orient) { return orient === 'V'; }
+
+function domPlacementOk(r, c, orient) {
+  if (r < 0 || c < 0 || r >= DOM_SIZE || c >= DOM_SIZE) return false;
+  if (S.domGrid[r][c] !== null) return false;
+  if (isVertOrient(orient)) {
+    if (r + 1 >= DOM_SIZE) return false;
+    return S.domGrid[r + 1][c] === null;
+  }
+  if (c + 1 >= DOM_SIZE) return false;
+  return S.domGrid[r][c + 1] === null;
+}
+
+function domMovesExist(orient) {
+  for (let r = 0; r < DOM_SIZE; r++)
+    for (let c = 0; c < DOM_SIZE; c++)
+      if (domPlacementOk(r, c, orient)) return true;
+  return false;
+}
+
+function domCount(orient) {
+  let n = 0;
+  for (let r = 0; r < DOM_SIZE; r++)
+    for (let c = 0; c < DOM_SIZE; c++)
+      if (domPlacementOk(r, c, orient)) n++;
+  return n;
+}
+
+/* ============================================================
+   Turn logic
+   ============================================================ */
+function availableActions(player) {
+  const side = SIDE[player];
+  const acts = [];
+  if (S.activeMode !== 'dom' && S.goTurn === side.go && goMovesExist(side.go)) acts.push('go');
+  if (S.activeMode !== 'go' && S.domTurn === side.dom && domMovesExist(side.dom)) acts.push('dom');
+  return acts;
+}
+
+function addLog(msg, type) {
+  S.log.push({ msg, type: type || 'system' });
+  if (S.log.length > 120) S.log.shift();
+}
+
+function finishGame(text) {
+  S.gameOver = true;
+  S.overText = text;
+  addLog('Game over: ' + text, 'warn');
+}
+
+// Called after a move is applied. Decides who moves next or ends the game.
+function advanceTurn() {
+  const cur = S.playerToMove;
+  const nxt = other(cur);
+  if (availableActions(nxt).length > 0) {
+    S.playerToMove = nxt;
+    return;
+  }
+  if (availableActions(cur).length > 0) {
+    addLog(SIDE[nxt].name + ' has no move — passes.', 'system');
+    return; // same player moves again
+  }
+  finishGame(SIDE[cur].name + ' has no moves left. ' + SIDE[nxt].name + ' wins!');
+}
+
+/* ============================================================
+   Applying moves (authoritative on host / local)
+   ============================================================ */
+function applyGoMove(r, c, color) {
+  const res = evalGoMove(S.goGrid, color, r, c);
+  if (!res.ok) {
+    addLog('Illegal Go move (' + res.why + ') at ' + r + ',' + c, 'warn');
+    return false;
+  }
+  S.goGrid = res.grid;
+  S.goCaptures[color] += res.captured;
+  goHistory.push(res.key);
+  S.passes = 0;
+  S.goTurn = color === 'B' ? 'W' : 'B';
+  addLog('Go: ' + (color === 'B' ? 'Black' : 'White') + ' → ' + r + ',' + c +
+         (res.captured ? ' (captured ' + res.captured + ')' : ''), 'go');
+  advanceTurn();
+  broadcastIfHost();
+  render();
+  return true;
+}
+
+function applyDomMove(r, c, orient) {
+  if (!domPlacementOk(r, c, orient)) {
+    addLog('Illegal domino at ' + r + ',' + c, 'warn');
+    return false;
+  }
+  if (isVertOrient(orient)) {
+    S.domGrid[r][c] = 'V';
+    S.domGrid[r + 1][c] = 'v';
+  } else {
+    S.domGrid[r][c] = 'H';
+    S.domGrid[r][c + 1] = 'h';
+  }
+  S.passes = 0;
+  S.domTurn = orient === 'V' ? 'H' : 'V';
+  addLog('Domineering: ' + (orient === 'V' ? 'Vertical' : 'Horizontal') + ' → ' + r + ',' + c, 'dom');
+  advanceTurn();
+  broadcastIfHost();
+  render();
+  return true;
+}
+
+function passGo() {
+  if (S.gameOver) return;
+  // Only the side whose Go colour is on move may pass.
+  if (S.goTurn !== SIDE[S.playerToMove].go) return;
+  // Guests ask the host to apply the pass (host is the referee).
+  if (netRole === 'guest') { publish({ t: 'pass', player: 2 }); return; }
+  const color = S.goTurn;
+  S.passes += 1;
+  addLog('Go: ' + (color === 'B' ? 'Black' : 'White') + ' passes', 'go');
+  S.goTurn = color === 'B' ? 'W' : 'B';
+  goHistory.push(goKey(S.goGrid)); // a pass lifts the ko ban
+
+  if (S.passes >= 2 && S.activeMode === 'go') {
+    // Two consecutive passes end a Go-only game: area score.
+    finishGame(scoreArea());
+  } else {
+    advanceTurn();
+  }
+  broadcastIfHost();
+  render();
+}
+
+// Area score: stones plus empty regions surrounded by one colour only.
+function scoreArea() {
+  const owner = Array.from({ length: GO_SIZE }, () => Array(GO_SIZE).fill(null));
+  const seen = Array.from({ length: GO_SIZE }, () => Array(GO_SIZE).fill(false));
+  const black = { stones: 0, terr: 0 }, white = { stones: 0, terr: 0 };
+  for (let r = 0; r < GO_SIZE; r++)
+    for (let c = 0; c < GO_SIZE; c++)
+      if (S.goGrid[r][c] === 'B') black.stones++;
+      else if (S.goGrid[r][c] === 'W') white.stones++;
+
+  for (let r = 0; r < GO_SIZE; r++) {
+    for (let c = 0; c < GO_SIZE; c++) {
+      if (S.goGrid[r][c] !== null || seen[r][c]) continue;
+      const stack = [[r, c]];
+      const cells = [];
+      const borders = new Set();
+      while (stack.length) {
+        const [cr, cc] = stack.pop();
+        if (seen[cr][cc]) continue;
+        seen[cr][cc] = true;
+        cells.push([cr, cc]);
+        for (const [nr, nc] of neighborsGO(cr, cc)) {
+          const v = S.goGrid[nr][nc];
+          if (v === null) stack.push([nr, nc]);
+          else borders.add(v);
+        }
+      }
+      if (borders.size === 1) {
+        const col = borders.values().next().value;
+        if (col === 'B') black.terr += cells.length;
+        else white.terr += cells.length;
+      }
+    }
+  }
+  const bs = black.stones + black.terr;
+  const ws = white.stones + white.terr;
+  const detail = 'Area score — Black ' + bs + ' (stones ' + black.stones + ' + territory ' + black.terr +
+                 '), White ' + ws + ' (stones ' + white.stones + ' + territory ' + white.terr + '). ';
+  if (bs === ws) return detail + 'Draw.';
+  return detail + (bs > ws ? 'Black wins.' : 'White wins.');
+}
+
+/* ============================================================
+   Networking: MQTT over secure WebSocket (works through HTTPS only)
+   ============================================================ */
+const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
+let netRole = 'local'; // 'local' | 'host' | 'guest'
+let broker = null;
+let topicBase = '';
+let roomCode = '';
+let netNote = '';
+let clientId = 'dgb_' + Math.random().toString(16).slice(2, 12);
+let connectedToOpponent = false;
+
+function code4() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let s = '';
+  for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)];
+  return s;
+}
+
+function serialState() {
+  return {
+    goGrid: S.goGrid, domGrid: S.domGrid, goTurn: S.goTurn, domTurn: S.domTurn,
+    goCaptures: S.goCaptures, playerToMove: S.playerToMove, activeMode: S.activeMode,
+    gameOver: S.gameOver, overText: S.overText, passes: S.passes, log: S.log.slice(-80)
+  };
+}
+
+function adoptState(remote) {
+  S = {
+    goGrid: remote.goGrid, domGrid: remote.domGrid, goTurn: remote.goTurn, domTurn: remote.domTurn,
+    goCaptures: remote.goCaptures, playerToMove: remote.playerToMove, activeMode: remote.activeMode,
+    gameOver: remote.gameOver, overText: remote.overText, passes: remote.passes, log: remote.log
+  };
+  render();
+  if (S.gameOver) showOver();
+}
+
+function publish(obj) {
+  if (!broker) return;
+  try { broker.publish(topicBase + '/msg', JSON.stringify(Object.assign({ from: clientId }, obj))); }
+  catch (e) { /* ignore */ }
+}
+
+function broadcastIfHost() {
+  if (netRole === 'host') publish({ t: 'state', s: serialState() });
+}
+
+function brokerConnect() {
+  const client = mqtt.connect(BROKER_URL, {
+    clientId: clientId,
+    reconnectPeriod: 2500,
+    connectTimeout: 9000,
+    keepalive: 30,
+    clean: true
+  });
+  client.on('connect', () => {
+    client.subscribe(topicBase + '/msg', err => {
+      if (err) { netNote = 'Could not join the room channel'; render(); return; }
+      if (netRole === 'host') {
+        netNote = 'Room ' + roomCode + ' open - waiting for Player 2';
+        setLobbyStatus('Room ' + roomCode + ' is open. Waiting for Player 2…');
+        render();
+      } else if (netRole === 'guest') {
+        netNote = 'Joining room ' + roomCode + '...';
+        publish({ t: 'hello' });
+        render();
+      }
+    });
+  });
+  client.on('message', (topicName, payload) => {
+    let d;
+    try { d = JSON.parse(payload.toString()); } catch (e) { return; }
+    onBrokerMessage(d);
+  });
+  client.on('close', () => {
+    if (netRole !== 'local') { netNote = 'Connection lost - reconnecting…'; render(); }
+  });
+  client.on('error', () => {
+    if (netRole !== 'local') { netNote = 'Connection problem…'; render(); }
+  });
+  broker = client;
+}
+
+function onBrokerMessage(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.from === clientId) return;
+
+  if (d.t === 'hello') {
+    if (netRole === 'host') {
+      connectedToOpponent = true;
+      netNote = 'Player 2 is here';
+      setLobbyStatus('Player 2 joined.');
+      hideLobby();
+      publish({ t: 'state', s: serialState() });
+      render();
+    }
+    return;
+  }
+  if (d.t === 'state') {
+    if (netRole === 'guest') {
+      connectedToOpponent = true;
+      netNote = 'Connected';
+      setLobbyStatus('Connected.');
+      hideLobby();
+      adoptState(d.s);
+    }
+    return;
+  }
+  if (d.t === 'move') {
+    if (netRole !== 'host') return;
+    if (S.gameOver) return;
+    if (d.player !== 2 || S.playerToMove !== 2) return;
+    if (d.board === 'go' && S.goTurn === 'W') applyGoMove(d.r, d.c, 'W');
+    else if (d.board === 'dom' && S.domTurn === 'H') applyDomMove(d.r, d.c, 'H');
+    return;
+  }
+  if (d.t === 'pass') {
+    if (netRole === 'host' && S.playerToMove === 2 && S.goTurn === 'W') passGo();
+    return;
+  }
+  if (d.t === 'resetReq') {
+    if (netRole === 'host') { newGame(S.activeMode); broadcastIfHost(); }
+    return;
+  }
+  if (d.t === 'modeReq') {
+    if (netRole === 'host') { newGame(d.mode); broadcastIfHost(); }
+    return;
+  }
+}
+
+function startHost() {
+  teardownNet();
+  roomCode = code4();
+  netRole = 'host';
+  connectedToOpponent = false;
+  netNote = 'Opening room…';
+  topicBase = 'dualgame/v1/' + roomCode;
+  document.getElementById('roomChip').textContent = 'Room ' + roomCode;
+  document.getElementById('roomChip').classList.remove('hidden');
+  document.getElementById('youChip').textContent = 'You: Player 1';
+  document.getElementById('youChip').classList.remove('hidden');
+  document.getElementById('hostBox').classList.remove('hidden');
+  document.getElementById('roomCodeBig').textContent = roomCode;
+  setLobbyStatus('Opening room…');
+  newGame('dual');
+  brokerConnect();
+  render();
+}
+
+function startGuest(code) {
+  teardownNet();
+  roomCode = (code || '').trim().toUpperCase();
+  netRole = 'guest';
+  connectedToOpponent = false;
+  netNote = 'Connecting…';
+  topicBase = 'dualgame/v1/' + roomCode;
+  document.getElementById('roomChip').textContent = 'Room ' + roomCode;
+  document.getElementById('roomChip').classList.remove('hidden');
+  document.getElementById('youChip').textContent = 'You: Player 2';
+  document.getElementById('youChip').classList.remove('hidden');
+  document.getElementById('hostBox').classList.add('hidden');
+  setLobbyStatus('Connecting to room ' + roomCode + '…');
+  brokerConnect();
+  render();
+  // If no state comes back, the code is probably wrong.
+  setTimeout(() => {
+    if (netRole === 'guest' && !connectedToOpponent) {
+      setLobbyStatus('No game answered with code ' + roomCode + '. Check the letters with Player 1 and try again.');
+      netNote = 'No answer from room ' + roomCode;
+      render();
+    }
+  }, 9000);
+}
+
+function teardownNet() {
+  try { if (broker) broker.end(true); } catch (e) { /* ignore */ }
+  broker = null;
+  connectedToOpponent = false;
+  netNote = '';
+}
+
+/* ============================================================
+   Setup helpers
+   ============================================================ */
+function newGame(mode) {
+  S = newState(mode || (S ? S.activeMode : 'dual'));
+  goHistory = [goKey(S.goGrid)];
+  hovered = null;
+  addLog('New game. ' + SIDE[1].name + ' starts as Black / Vertical.', 'system');
+  document.getElementById('overModal').classList.add('hidden');
+  render();
+}
+
+function startStateForMode(mode) {
+  newGame(mode);
+}
+
+function setMode(mode) {
+  if (S && S.activeMode === mode) return;
+  if (netRole === 'guest') { publish({ t: 'modeReq', mode }); return; }
+  newGame(mode);
+  if (netRole === 'host') broadcastIfHost();
+}
+
+function resetGame() {
+  if (netRole === 'guest') { publish({ t: 'resetReq' }); return; }
+  newGame(S ? S.activeMode : 'dual');
+  if (netRole === 'host') broadcastIfHost();
+}
+
+/* ============================================================
+   Interaction
+   ============================================================ */
+function canActLocally() {
+  if (!S || S.gameOver) return false;
+  if (netRole === 'local') return true;
+  return S.playerToMove === (netRole === 'host' ? 1 : 2);
+}
+
+function tryMove(board, r, c) {
+  if (!canActLocally()) return;
+  if (board === 'go') {
+    const color = SIDE[S.playerToMove].go;
+    if (S.goTurn !== color) { return; }
+    if (netRole === 'guest') { publish({ t: 'move', board: 'go', r: r, c: c, player: 2 }); return; }
+    applyGoMove(r, c, color);
+  } else {
+    const orient = SIDE[S.playerToMove].dom;
+    if (S.domTurn !== orient) return;
+    if (netRole === 'guest') { publish({ t: 'move', board: 'dom', r: r, c: c, player: 2 }); return; }
+    applyDomMove(r, c, orient);
+  }
+}
+
+const svg = document.getElementById('boardSvg');
+const boardContainer = document.getElementById('boardContainer');
+
+function svgEl(name, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+}
+
+function render() {
+  if (!S) return;
+  svg.innerHTML = '';
+
+  const defs = svgEl('defs', {});
+  defs.innerHTML =
+    '<linearGradient id="vGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#6366f1"/><stop offset="100%" stop-color="#4338ca"/></linearGradient>' +
+    '<linearGradient id="hGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#d97706"/></linearGradient>' +
+    '<radialGradient id="bStone" cx="35%" cy="35%" r="65%"><stop offset="0%" stop-color="#555"/><stop offset="50%" stop-color="#111"/><stop offset="100%" stop-color="#000"/></radialGradient>' +
+    '<radialGradient id="wStone" cx="35%" cy="35%" r="65%"><stop offset="0%" stop-color="#fff"/><stop offset="70%" stop-color="#e2e8f0"/><stop offset="100%" stop-color="#cbd5e1"/></radialGradient>';
+  svg.appendChild(defs);
+
+  // cells
+  const cells = svgEl('g', {});
+  for (let r = 0; r < DOM_SIZE; r++) {
+    for (let c = 0; c < DOM_SIZE; c++) {
+      cells.appendChild(svgEl('rect', {
+        x: PAD + c * CELL, y: PAD + r * CELL, width: CELL, height: CELL,
+        fill: 'rgba(0,0,0,0.03)', stroke: 'rgba(120,53,15,0.25)', 'stroke-width': 1
+      }));
+    }
+  }
+  svg.appendChild(cells);
+
+  // go lines
+  const lines = svgEl('g', {});
+  for (let i = 0; i < GO_SIZE; i++) {
+    const p = PAD + i * CELL;
+    lines.appendChild(svgEl('line', { x1: p, y1: PAD, x2: p, y2: PAD + DOM_SIZE * CELL, stroke: '#451a03', 'stroke-width': 2.5 }));
+    lines.appendChild(svgEl('line', { x1: PAD, y1: p, x2: PAD + DOM_SIZE * CELL, y2: p, stroke: '#451a03', 'stroke-width': 2.5 }));
+  }
+  [[2, 2], [2, 7], [7, 2], [7, 7]].forEach(([r, c]) => {
+    lines.appendChild(svgEl('circle', { cx: PAD + c * CELL, cy: PAD + r * CELL, r: 5, fill: '#451a03' }));
+  });
+  svg.appendChild(lines);
+
+  // dominoes
+  if (showDomLayer) {
+    const dom = svgEl('g', {});
+    for (let r = 0; r < DOM_SIZE; r++) {
+      for (let c = 0; c < DOM_SIZE; c++) {
+        const t = S.domGrid[r][c];
+        if (t === 'V') {
+          dom.appendChild(svgEl('rect', {
+            x: PAD + c * CELL + 4, y: PAD + r * CELL + 4, width: CELL - 8, height: CELL * 2 - 8,
+            rx: 12, fill: 'url(#vGrad)', stroke: '#312e81', 'stroke-width': 3
+          }));
+        } else if (t === 'H') {
+          dom.appendChild(svgEl('rect', {
+            x: PAD + c * CELL + 4, y: PAD + r * CELL + 4, width: CELL * 2 - 8, height: CELL - 8,
+            rx: 12, fill: 'url(#hGrad)', stroke: '#78350f', 'stroke-width': 3
+          }));
+        }
+      }
+    }
+    svg.appendChild(dom);
+  }
+
+  // stones
+  if (showGoLayer) {
+    const stones = svgEl('g', {});
+    for (let r = 0; r < GO_SIZE; r++) {
+      for (let c = 0; c < GO_SIZE; c++) {
+        const st = S.goGrid[r][c];
+        if (st) {
+          stones.appendChild(svgEl('circle', {
+            cx: PAD + c * CELL, cy: PAD + r * CELL, r: CELL * 0.42,
+            fill: st === 'B' ? 'url(#bStone)' : 'url(#wStone)',
+            stroke: st === 'B' ? '#000' : '#94a3b8', 'stroke-width': 1.5
+          }));
+        }
+      }
+    }
+    svg.appendChild(stones);
+  }
+
+  // ghost preview
+  if (hovered && canActLocally()) {
+    const p = S.playerToMove;
+    if (hovered.type === 'intersection' && S.goTurn === SIDE[p].go && S.activeMode !== 'dom') {
+      const res = evalGoMove(S.goGrid, SIDE[p].go, hovered.r, hovered.c);
+      if (res.ok) {
+        svg.appendChild(svgEl('circle', {
+          cx: PAD + hovered.c * CELL, cy: PAD + hovered.r * CELL, r: CELL * 0.42,
+          fill: SIDE[p].go === 'B' ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.55)',
+          stroke: SIDE[p].go === 'B' ? '#000' : '#fff', 'stroke-dasharray': '4,4', 'stroke-width': 2,
+          'pointer-events': 'none'
+        }));
+      }
+    } else if (hovered.type === 'cell' && S.domTurn === SIDE[p].dom && S.activeMode !== 'go') {
+      const orient = SIDE[p].dom;
+      if (domPlacementOk(hovered.r, hovered.c, orient)) {
+        const v = orient === 'V';
+        svg.appendChild(svgEl('rect', {
+          x: PAD + hovered.c * CELL + 4, y: PAD + hovered.r * CELL + 4,
+          width: v ? CELL - 8 : CELL * 2 - 8, height: v ? CELL * 2 - 8 : CELL - 8,
+          rx: 12, fill: v ? 'rgba(99,102,241,0.4)' : 'rgba(245,158,11,0.4)',
+          stroke: v ? '#6366f1' : '#f59e0b', 'stroke-dasharray': '4,4', 'stroke-width': 2,
+          'pointer-events': 'none'
+        }));
+      }
+    }
+  }
+
+  // UI text
+  const p = S.playerToMove;
+  const side = SIDE[p];
+  const turnEl = document.getElementById('turnText');
+  const subEl = document.getElementById('turnSub');
+  let mine = true;
+  if (netRole === 'host') mine = (p === 1);
+  if (netRole === 'guest') mine = (p === 2);
+
+  if (S.gameOver) {
+    turnEl.textContent = 'Game over';
+    turnEl.className = 'text-lg font-extrabold text-rose-300 leading-tight';
+  } else {
+    turnEl.textContent = netRole === 'local' ? (side.name + '\u2019s turn') : (mine ? 'Your turn' : (side.name + '\u2019s turn'));
+    turnEl.className = 'text-lg font-extrabold text-white leading-tight';
+  }
+  subEl.textContent = side.goName + ' in Go · ' + side.domName + ' in Domineering';
+
+  document.getElementById('netStatus').textContent = netNote ? netNote : '';
+  document.getElementById('blackCaptures').textContent = S.goCaptures.B;
+  document.getElementById('whiteCaptures').textContent = S.goCaptures.W;
+  document.getElementById('vertMovesLeft').textContent = domCount('V');
+  document.getElementById('horizMovesLeft').textContent = domCount('H');
+
+  // mode buttons
+  document.querySelectorAll('.modeBtn').forEach(b => {
+    const on = b.getAttribute('data-mode') === S.activeMode;
+    b.className = 'modeBtn py-2 text-[11px] font-semibold rounded-lg ' +
+      (on ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white');
+  });
+
+  // log
+  const list = document.getElementById('logList');
+  list.innerHTML = '';
+  S.log.forEach(entry => {
+    const div = document.createElement('div');
+    div.className = 'px-2 py-1 rounded border ' + (
+      entry.type === 'go' ? 'bg-amber-950/40 border-amber-800/40 text-amber-200' :
+      entry.type === 'dom' ? 'bg-indigo-950/40 border-indigo-800/40 text-indigo-200' :
+      entry.type === 'warn' ? 'bg-rose-950/50 border-rose-800/50 text-rose-300' :
+      'bg-slate-900 border-slate-700/50 text-slate-400');
+    div.textContent = entry.msg;
+    list.appendChild(div);
+  });
+  list.scrollTop = list.scrollHeight;
+}
+
+/* ============================================================
+   Pointer handling
+   ============================================================ */
+function pointerToBoard(evt) {
+  const rect = svg.getBoundingClientRect();
+  const scale = VIEW / Math.min(rect.width, rect.height);
+  const offX = (Math.max(rect.width, rect.height) === rect.width) ? 0 : (rect.width - rect.height) / 2 * scale;
+  const offY = (Math.max(rect.width, rect.height) === rect.height) ? 0 : (rect.height - rect.width) / 2 * scale;
+  const x = (evt.clientX - rect.left) * scale + offX;
+  const y = (evt.clientY - rect.top) * scale + offY;
+  return { x, y };
+}
+
+function pickTarget(x, y) {
+  const rx = x - PAD, ry = y - PAD;
+  const maxD = DOM_SIZE * CELL;
+  if (rx < -CELL * 0.5 || ry < -CELL * 0.5 || rx > maxD + CELL * 0.5 || ry > maxD + CELL * 0.5) return null;
+  const p = S.playerToMove;
+  const side = SIDE[p];
+  const active = (netRole === 'local') || (p === (netRole === 'host' ? 1 : 2));
+
+  if (active && S.activeMode !== 'dom' && S.goTurn === side.go) {
+    const c = Math.round(rx / CELL), r = Math.round(ry / CELL);
+    if (r >= 0 && r < GO_SIZE && c >= 0 && c < GO_SIZE) return { type: 'intersection', r, c };
+  }
+  if (active && S.activeMode !== 'go' && S.domTurn === side.dom) {
+    const c = Math.floor(rx / CELL), r = Math.floor(ry / CELL);
+    if (r >= 0 && r < DOM_SIZE && c >= 0 && c < DOM_SIZE) return { type: 'cell', r, c };
+  }
+  return null;
+}
+
+svg.addEventListener('mousemove', evt => {
+  if (!S) return;
+  const { x, y } = pointerToBoard(evt);
+  const t = pickTarget(x, y);
+  hovered = t;
+  document.getElementById('hoverText').textContent = t
+    ? (t.type === 'intersection' ? 'Go ' + t.r + ',' + t.c : 'Cell ' + t.r + ',' + t.c)
+    : '—';
+  render();
+});
+
+svg.addEventListener('mouseleave', () => {
+  hovered = null;
+  document.getElementById('hoverText').textContent = '—';
+  render();
+});
+
+svg.addEventListener('click', evt => {
+  if (!S || S.gameOver) return;
+  const { x, y } = pointerToBoard(evt);
+  const t = pickTarget(x, y);
+  if (!t) return;
+  tryMove(t.type === 'intersection' ? 'go' : 'dom', t.r, t.c);
+});
+
+// touch: tap to preview, tap again to play
+let tapPending = null;
+svg.addEventListener('touchstart', evt => {
+  if (!S) return;
+  const touch = evt.touches[0];
+  const { x, y } = pointerToBoard(touch);
+  const t = pickTarget(x, y);
+  if (!t) return;
+  evt.preventDefault();
+  const key = t.type + t.r + ',' + t.c;
+  if (tapPending === key) {
+    tapPending = null;
+    hovered = null;
+    tryMove(t.type === 'intersection' ? 'go' : 'dom', t.r, t.c);
+  } else {
+    tapPending = key;
+    hovered = t;
+    render();
+  }
+}, { passive: false });
+
+/* ============================================================
+   Modals & buttons
+   ============================================================ */
+function hideLobby() { document.getElementById('lobbyModal').classList.add('hidden'); }
+function showLobby() { document.getElementById('lobbyModal').classList.remove('hidden'); }
+function setLobbyStatus(t) { document.getElementById('lobbyStatus').textContent = t; }
+
+function showOver() {
+  document.getElementById('overTitle').textContent = 'Game over';
+  document.getElementById('overText').textContent = S.overText || 'The game has ended.';
+  document.getElementById('overModal').classList.remove('hidden');
+}
+
+document.getElementById('btnLocal').addEventListener('click', () => {
+  teardownNet();
+  netRole = 'local';
+  netNote = '';
+  document.getElementById('roomChip').classList.add('hidden');
+  document.getElementById('youChip').classList.add('hidden');
+  document.getElementById('hostBox').classList.add('hidden');
+  hideLobby();
+  newGame(S ? S.activeMode : 'dual');
+});
+
+document.getElementById('btnHost').addEventListener('click', () => {
+  startHost();
+});
+
+document.getElementById('btnJoin').addEventListener('click', () => {
+  const code = document.getElementById('joinCode').value.trim().toUpperCase();
+  if (code.length !== 4) { setLobbyStatus('Enter the 4-letter room code.'); return; }
+  startGuest(code);
+});
+
+document.getElementById('joinCode').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('btnJoin').click();
+});
+
+document.getElementById('rulesBtn').addEventListener('click', () => {
+  document.getElementById('rulesModal').classList.remove('hidden');
+});
+document.getElementById('closeRules').addEventListener('click', () => {
+  document.getElementById('rulesModal').classList.add('hidden');
+});
+document.getElementById('lobbyBtn').addEventListener('click', showLobby);
+document.getElementById('resetBtn').addEventListener('click', resetGame);
+document.getElementById('overClose').addEventListener('click', () => {
+  document.getElementById('overModal').classList.add('hidden');
+});
+document.getElementById('passBtn').addEventListener('click', () => {
+  if (!canActLocally()) return;
+  if (S.activeMode === 'dom') return;
+  passGo();
+});
+
+document.querySelectorAll('.modeBtn').forEach(b => {
+  b.addEventListener('click', () => setMode(b.getAttribute('data-mode')));
+});
+
+document.getElementById('layerGo').addEventListener('change', e => { showGoLayer = e.target.checked; render(); });
+document.getElementById('layerDom').addEventListener('change', e => { showDomLayer = e.target.checked; render(); });
+
+/* ============================================================
+   Boot
+   ============================================================ */
+newGame('dual');
+showLobby();
+</script>
+</body>
+</html>
