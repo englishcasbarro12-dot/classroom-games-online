@@ -881,6 +881,12 @@ function render() {
     turnEl.textContent = netRole === 'local' ? (side.name + '\u2019s turn')
       : netRole === 'watch' ? ('Watching \u2014 ' + side.name + ' to move')
       : (mine ? 'Your turn' : (side.name + '\u2019s turn'));
+    const ro = netRole === 'watch';
+    const passEl = document.getElementById('passBtn');
+    if (passEl) { passEl.style.opacity = ro ? '0.4' : ''; passEl.style.pointerEvents = ro ? 'none' : ''; }
+    document.querySelectorAll('#resetBtn').forEach(el => {
+      el.style.opacity = ro ? '0.4' : ''; el.style.pointerEvents = ro ? 'none' : '';
+    });
     turnEl.className = 'text-lg font-extrabold text-white leading-tight';
   }
   subEl.textContent = side.goName + ' in Go · ' + side.domName + ' in Domineering';
@@ -894,6 +900,8 @@ function render() {
   // mode buttons
   document.querySelectorAll('.modeBtn').forEach(b => {
     const on = b.getAttribute('data-mode') === S.activeMode;
+    if (netRole === 'watch') { b.style.opacity = '0.45'; b.style.pointerEvents = 'none'; }
+    else { b.style.opacity = ''; b.style.pointerEvents = ''; }
     b.className = 'modeBtn py-2 text-[11px] font-semibold rounded-lg ' +
       (on ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white');
   });
