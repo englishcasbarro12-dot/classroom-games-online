@@ -130,6 +130,10 @@
         <input id="joinCode" maxlength="4" placeholder="CODE" class="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm font-mono uppercase tracking-widest text-center text-white placeholder-slate-500">
         <button id="btnJoin" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm rounded-xl">Join</button>
       </div>
+      <div class="flex gap-2">
+        <input id="watchCode" maxlength="4" placeholder="CODE" class="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm font-mono uppercase tracking-widest text-center text-white placeholder-slate-500">
+        <button id="btnWatch" class="px-4 py-2.5 bg-slate-600 hover:bg-slate-500 text-white font-semibold text-sm rounded-xl">Watch (teacher)</button>
+      </div>
     </div>
 
     <div id="lobbyStatus" class="text-xs text-slate-400 min-h-[1.25rem]"></div>
@@ -161,7 +165,7 @@
       </div>
       <div class="bg-indigo-950/40 p-3 rounded-xl border border-indigo-700/50">
         <h3 class="font-bold text-indigo-200 text-sm mb-1">Online</h3>
-        <p>One student creates a game and reads out the 4-letter room code. The other joins with that code. The room creator is Player 1. Only the player whose turn it is can move. Both players see the same board after every move.</p>
+        <p>One student creates a game and reads out the 4-letter room code. The other joins with that code. The room creator is Player 1. Only the player whose turn it is can move. Both players see the same board after every move. A teacher can watch a room read-only by typing its code under <em>Watch (teacher)</em> — the board follows the game live, with controls disabled.</p>
       </div>
     </div>
   </div>
@@ -413,6 +417,7 @@ function applyDomMove(r, c, orient) {
 }
 
 function passGo() {
+  if (netRole === 'watch') return;
   if (S.gameOver) return;
   // Only the side whose Go colour is on move may pass.
   if (S.goTurn !== SIDE[S.playerToMove].go) return;
@@ -542,6 +547,10 @@ function brokerConnect() {
         netNote = 'Joining room ' + roomCode + '...';
         publish({ t: 'hello' });
         render();
+      } else if (netRole === 'watch') {
+        netNote = 'Watching room ' + roomCode + '...';
+        publish({ t: 'hello', watch: true });
+        render();
       }
     });
   });
@@ -565,6 +574,11 @@ function onBrokerMessage(d) {
 
   if (d.t === 'hello') {
     if (netRole === 'host') {
+      if (d.watch) {
+        // A teacher's spectator tab asked for the position; answer but stay quiet.
+        publish({ t: 'state', s: serialState() });
+        return;
+      }
       connectedToOpponent = true;
       netNote = 'Player 2 is here';
       setLobbyStatus('Player 2 joined.');
@@ -575,9 +589,9 @@ function onBrokerMessage(d) {
     return;
   }
   if (d.t === 'state') {
-    if (netRole === 'guest') {
+    if (netRole === 'guest' || netRole === 'watch') {
       connectedToOpponent = true;
-      netNote = 'Connected';
+      netNote = netRole === 'watch' ? 'Spectating' : 'Connected';
       setLobbyStatus('Connected.');
       hideLobby();
       adoptState(d.s);
@@ -650,6 +664,30 @@ function startGuest(code) {
   }, 9000);
 }
 
+function startWatch(code) {
+  teardownNet();
+  roomCode = (code || '').trim().toUpperCase();
+  netRole = 'watch';
+  connectedToOpponent = false;
+  netNote = 'Opening spectator view…';
+  topicBase = 'dualgame/v1/' + roomCode;
+  document.getElementById('roomChip').textContent = 'Room ' + roomCode;
+  document.getElementById('roomChip').classList.remove('hidden');
+  document.getElementById('youChip').textContent = 'Watching';
+  document.getElementById('youChip').classList.remove('hidden');
+  document.getElementById('hostBox').classList.add('hidden');
+  setLobbyStatus('Watching room ' + roomCode + '…');
+  brokerConnect();
+  render();
+  setTimeout(() => {
+    if (netRole === 'watch' && !connectedToOpponent) {
+      setLobbyStatus('No game answered with code ' + roomCode + '.');
+      netNote = 'No answer from room ' + roomCode;
+      render();
+    }
+  }, 9000);
+}
+
 function teardownNet() {
   try { if (broker) broker.end(true); } catch (e) { /* ignore */ }
   broker = null;
@@ -674,6 +712,7 @@ function startStateForMode(mode) {
 }
 
 function setMode(mode) {
+  if (netRole === 'watch') return;
   if (S && S.activeMode === mode) return;
   if (netRole === 'guest') { publish({ t: 'modeReq', mode }); return; }
   newGame(mode);
@@ -681,6 +720,7 @@ function setMode(mode) {
 }
 
 function resetGame() {
+  if (netRole === 'watch') return;
   if (netRole === 'guest') { publish({ t: 'resetReq' }); return; }
   newGame(S ? S.activeMode : 'dual');
   if (netRole === 'host') broadcastIfHost();
@@ -692,6 +732,7 @@ function resetGame() {
 function canActLocally() {
   if (!S || S.gameOver) return false;
   if (netRole === 'local') return true;
+  if (netRole === 'watch') return false;
   return S.playerToMove === (netRole === 'host' ? 1 : 2);
 }
 
@@ -831,12 +872,15 @@ function render() {
   let mine = true;
   if (netRole === 'host') mine = (p === 1);
   if (netRole === 'guest') mine = (p === 2);
+  if (netRole === 'watch') mine = false;
 
   if (S.gameOver) {
     turnEl.textContent = 'Game over';
     turnEl.className = 'text-lg font-extrabold text-rose-300 leading-tight';
   } else {
-    turnEl.textContent = netRole === 'local' ? (side.name + '\u2019s turn') : (mine ? 'Your turn' : (side.name + '\u2019s turn'));
+    turnEl.textContent = netRole === 'local' ? (side.name + '\u2019s turn')
+      : netRole === 'watch' ? ('Watching \u2014 ' + side.name + ' to move')
+      : (mine ? 'Your turn' : (side.name + '\u2019s turn'));
     turnEl.className = 'text-lg font-extrabold text-white leading-tight';
   }
   subEl.textContent = side.goName + ' in Go · ' + side.domName + ' in Domineering';
@@ -889,7 +933,8 @@ function pickTarget(x, y) {
   if (rx < -CELL * 0.5 || ry < -CELL * 0.5 || rx > maxD + CELL * 0.5 || ry > maxD + CELL * 0.5) return null;
   const p = S.playerToMove;
   const side = SIDE[p];
-  const active = (netRole === 'local') || (p === (netRole === 'host' ? 1 : 2));
+  const active = (netRole === 'local') ||
+    (netRole !== 'watch' && p === (netRole === 'host' ? 1 : 2));
 
   if (active && S.activeMode !== 'dom' && S.goTurn === side.go) {
     const c = Math.round(rx / CELL), r = Math.round(ry / CELL);
@@ -984,6 +1029,15 @@ document.getElementById('btnJoin').addEventListener('click', () => {
 
 document.getElementById('joinCode').addEventListener('keydown', e => {
   if (e.key === 'Enter') document.getElementById('btnJoin').click();
+});
+
+document.getElementById('btnWatch').addEventListener('click', () => {
+  const code = document.getElementById('watchCode').value.trim().toUpperCase();
+  if (code.length !== 4) { setLobbyStatus('Enter the 4-letter room code to watch.'); return; }
+  startWatch(code);
+});
+document.getElementById('watchCode').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('btnWatch').click();
 });
 
 document.getElementById('rulesBtn').addEventListener('click', () => {
