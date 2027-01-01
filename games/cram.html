@@ -222,11 +222,12 @@ function buildGrid() {
       b.addEventListener('mouseenter', (ev) => { if (lastPointer !== 'touch') setPreview(r, c); });
       b.addEventListener('mouseleave', () => { if (lastPointer !== 'touch' && preview && preview.r === r && preview.c === c) clearPreview(); });
       b.addEventListener('pointerdown', (ev) => { lastPointer = ev.pointerType; });
+      b.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') lastPointer = 'mouse'; });
       b.addEventListener('pointerup', (ev) => {
         if (ev.pointerType === 'mouse') return;
         lastPointer = 'touch';
         if (touchArmed && touchArmed.r === r && touchArmed.c === c) { touchArmed = null; clickCell(r, c); }
-        else { touchArmed = { r, c }; setPreview(r, c); }
+        else { touchArmed = { r, c }; setPreview(r, c); setHint('<b>Tap the same square again</b> to place the domino there.'); }
       });
       b.addEventListener('click', (ev) => {
         if (ev.detail === 0) { clickCell(r, c); return; }   // keyboard activation
@@ -357,7 +358,7 @@ function undo() {
   cells = prev.cells;
   turn = prev.turn;
   over = false; winner = 0; overReason = '';
-  preview = null;
+  preview = null; touchArmed = null;
   render();
 }
 

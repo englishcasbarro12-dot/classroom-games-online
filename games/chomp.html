@@ -288,7 +288,7 @@ const overTitle = document.getElementById('overTitle');
 const overText = document.getElementById('overText');
 
 let rows = ROWS_DEFAULT, cols = COLS_DEFAULT;
-let alive = [];         // alive[r][c], r = 0 is the bottom row
+let alive = [];         // alive[r][c], r = 0 is the top row (poison at 0,0)
 let turn = 1;           // 1 or 2
 let over = false;
 let winner = 0;

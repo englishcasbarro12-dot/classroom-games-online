@@ -169,6 +169,7 @@ function xorAll() { return heaps.reduce((a, b) => a ^ b, 0); }
 function newBoard(list) {
   if (list) { heaps = list.slice(); startHeaps = list.slice(); }
   turn = 1; over = false; winner = 0; overReason = ''; history = [];
+  touchArmed = null;
   document.getElementById('heapCount').value = String(heaps.length);
   for (let i = 0; i < 3; i++) {
     const inp = document.getElementById('h' + i);
@@ -209,6 +210,7 @@ function buildHeaps() {
       b.addEventListener('mouseenter', () => { if (lastPointer !== 'touch') preview(idx, n - k, true); });
       b.addEventListener('mouseleave', () => { if (lastPointer !== 'touch') preview(idx, n - k, false); });
       b.addEventListener('pointerdown', (ev) => { lastPointer = ev.pointerType; });
+      b.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') lastPointer = 'mouse'; });
       b.addEventListener('pointerup', (ev) => {
         if (ev.pointerType === 'mouse') return;
         lastPointer = 'touch';
@@ -234,12 +236,10 @@ function preview(idx, count, on) {
   const col = heapsEl.children[idx];
   if (!col) return;
   const toks = col.querySelectorAll('.token');
-  toks.forEach((t, i) => {
-    if (i >= toks.length - count) t.classList.toggle('take', on);
-  });
+  toks.forEach((t, i) => t.classList.toggle('take', !!on && i >= toks.length - count));
   if (on) {
     hintEl.innerHTML = 'That takes <b>' + count + '</b> token' + (count === 1 ? '' : 's') + ' from heap ' +
-      String.fromCharCode(65 + idx) + '. Click to take them.';
+      String.fromCharCode(65 + idx) + (lastPointer === 'touch' ? '. Tap the same token again to take them.' : '. Click to take them.');
   } else {
     hintEl.innerHTML = '<b>Click a token</b> to take it and every token above it in that heap.';
   }
@@ -275,6 +275,7 @@ function undo() {
   const prev = history.pop();
   heaps = prev.heaps; turn = prev.turn;
   over = false; winner = 0; overReason = '';
+  touchArmed = null;
   render();
 }
 
