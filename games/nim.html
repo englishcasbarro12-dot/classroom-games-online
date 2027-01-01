@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nim — Classroom Game</title>
+<style>
+  :root {
+    --bg: #120c08;
+    --panel: #1c130c;
+    --ink: #f6ede1;
+    --dim: #c9b6a1;
+    --p1: #34d399;
+    --p2: #c084fc;
+    --token: #f59e0b;
+    --token2: #b45309;
+    --th: 44px;
+    --gap: 6px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  header { display: flex; align-items: center; gap: 14px; padding: 8px 14px;
+    background: var(--panel); border-bottom: 1px solid #33231a; flex-wrap: wrap; }
+  .title { font-size: 1.25rem; font-weight: 800; line-height: 1.05; }
+  .title span { display: block; font-size: .76rem; font-weight: 500; color: var(--dim); }
+  #turn { font-weight: 800; font-size: 1.3rem; padding: 5px 16px; border-radius: 999px;
+    background: #241811; border: 2px solid #3b2a1e; white-space: nowrap; }
+  #turn.p1 { color: var(--p1); border-color: rgba(52,211,153,.6); }
+  #turn.p2 { color: var(--p2); border-color: rgba(192,132,252,.6); }
+  #turn.win { color: #fff; background: #14532d; border-color: #34d399; }
+  .count { margin-left: auto; text-align: center; }
+  .count .k { font-size: .72rem; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+  .count .v { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .field { display: flex; align-items: center; gap: 5px; font-size: .75rem; color: var(--dim); white-space: nowrap; }
+  select, input[type=number] { background: #241811; color: var(--ink); border: 1px solid #3b2a1e;
+    border-radius: 7px; padding: 4px 6px; font-size: .8rem; font-weight: 700; width: 56px; }
+  select { width: auto; }
+  .btn { background: #2a1d14; color: var(--ink); border: 1px solid #4a3526; border-radius: 8px;
+    padding: 6px 12px; font-size: .82rem; font-weight: 700; cursor: pointer; }
+  .btn:hover:not(:disabled) { background: #3a2818; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.ghost { background: transparent; }
+  .btn.on { background: #14532d; border-color: #34d399; color: #d1fae5; }
+  .hidden { display: none !important; }
+
+  main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; padding: 12px; }
+  #heaps { display: flex; gap: 34px; align-items: flex-end; justify-content: center; }
+  .heap { display: flex; flex-direction: column; align-items: center; }
+  .stack { display: flex; flex-direction: column-reverse; gap: var(--gap); align-items: center; }
+  .heap .label { font-size: .78rem; color: var(--dim); letter-spacing: .08em; text-transform: uppercase;
+    font-weight: 700; margin-top: 8px; }
+  .token { width: calc(var(--th) * 2.1); height: var(--th); border-radius: 8px; border: 1px solid #78350f;
+    background: linear-gradient(160deg, var(--token), var(--token2)); cursor: pointer; padding: 0;
+    box-shadow: inset 0 2px 3px rgba(255,255,255,.25); }
+  .heap .token:hover { filter: brightness(1.15); }
+  .heap .token.take { outline: 3px solid #fca5a5; outline-offset: 1px; }
+  .heap.empty .slot { width: calc(var(--th) * 2.1); height: var(--th); border-radius: 8px;
+    border: 1px dashed #4a3526; }
+
+  #analysis { display: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .95rem;
+    background: #0e0906; border: 1px solid #4a3526; border-radius: 10px; padding: 10px 16px; color: #fcd34d; }
+  #analysis.show { display: block; }
+  #analysis .row2 { color: #d8c8b4; font-size: .85rem; margin-top: 2px; }
+  #analysis .win { color: #34d399; font-weight: 700; }
+  #analysis .lose { color: #fca5a5; font-weight: 700; }
+
+  #over { position: absolute; inset: 0; display: none; place-items: center; background: rgba(10,6,4,.74); }
+  #over.show { display: grid; }
+  #over .box { background: #1c130c; border: 2px solid #4a3526; border-radius: 14px; padding: 22px 26px;
+    text-align: center; max-width: 340px; }
+  #over h2 { margin: 0 0 6px; font-size: 1.5rem; color: #fde68a; }
+  #over p { margin: 0 0 14px; color: #d8c8b4; font-size: .95rem; }
+  #over .row { display: flex; gap: 10px; justify-content: center; }
+
+  footer { display: flex; gap: 14px; align-items: center; padding: 8px 14px; background: var(--panel);
+    border-top: 1px solid #33231a; font-size: .8rem; color: var(--dim); }
+  footer b { color: var(--ink); }
+  #hint { flex: 1; min-width: 0; }
+  kbd { font-size: .72rem; padding: 1px 5px; border-radius: 4px; background: #2a1d14;
+    border: 1px solid #4a3526; color: var(--ink); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">Nim<span>Take any number from one heap — the player who takes the last token wins</span></div>
+    <div id="turn" class="p1" role="status" aria-live="polite">Player 1</div>
+    <div class="count"><div class="k">Tokens left</div><div class="v" id="left">5</div></div>
+    <div class="actions">
+      <label class="field">Heaps
+        <select id="heapCount" aria-label="Number of heaps">
+          <option value="1" selected>1 heap</option>
+          <option value="2">2 heaps</option>
+          <option value="3">3 heaps</option>
+        </select>
+      </label>
+      <label class="field">Sizes
+        <input type="number" id="h0" min="0" max="12" value="5" aria-label="Heap 1 size">
+        <input type="number" id="h1" min="0" max="12" value="4" class="hidden" aria-label="Heap 2 size">
+        <input type="number" id="h2" min="0" max="12" value="3" class="hidden" aria-label="Heap 3 size">
+      </label>
+      <button class="btn" id="undoBtn" disabled>Undo</button>
+      <button class="btn ghost" id="newBtn">New board</button>
+      <button class="btn" id="anaBtn" aria-pressed="false">Numbers</button>
+      <button class="btn" id="fsBtn">Full screen</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div id="heaps" role="group" aria-label="Nim heaps"></div>
+    <div id="analysis" aria-live="polite"></div>
+    <div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle" aria-describedby="overText">
+      <div class="box">
+        <h2 id="overTitle">Player 1 wins</h2>
+        <p id="overText">Last token taken.</p>
+        <div class="row">
+          <button class="btn" id="againBtn">Play again</button>
+          <button class="btn ghost" id="overUndoBtn">Undo that move</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span id="hint"><b>Click a token</b> to take it and every token above it in that heap.</span>
+    <span class="keys"><kbd>U</kbd> undo <kbd>R</kbd> new board <kbd>F</kbd> full screen</span>
+  </footer>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ *
+ * Nim — heaps of tokens, two players on one shared board
+ *  - A move takes one or more tokens from the TOP of a single heap.
+ *  - Normal play: the player who takes the very last token wins.
+ *  - "Numbers" button reveals the analysis used in Lesson 2/3: each
+ *    heap is worth its own size, the xor tells you if you are winning.
+ *    Off by default so students play before they are shown.
+ * ------------------------------------------------------------------ */
+
+const stage = document.getElementById('stage');
+const heapsEl = document.getElementById('heaps');
+const turnEl = document.getElementById('turn');
+const leftEl = document.getElementById('left');
+const hintEl = document.getElementById('hint');
+const undoBtn = document.getElementById('undoBtn');
+const overEl = document.getElementById('over');
+const overTitle = document.getElementById('overTitle');
+const overText = document.getElementById('overText');
+const analysisEl = document.getElementById('analysis');
+
+let heaps = [5];
+let startHeaps = [5];
+let turn = 1;
+let over = false, winner = 0, overReason = '';
+let history = [];
+let showNumbers = false;
+let resetArmedAt = 0;
+
+function total() { return heaps.reduce((a, b) => a + b, 0); }
+function xorAll() { return heaps.reduce((a, b) => a ^ b, 0); }
+
+function newBoard(list) {
+  if (list) { heaps = list.slice(); startHeaps = list.slice(); }
+  turn = 1; over = false; winner = 0; overReason = ''; history = [];
+  document.getElementById('heapCount').value = String(heaps.length);
+  for (let i = 0; i < 3; i++) {
+    const inp = document.getElementById('h' + i);
+    inp.classList.toggle('hidden', i >= heaps.length);
+    if (i < heaps.length) inp.value = String(heaps[i]);
+  }
+  render();
+}
+
+function buildHeaps() {
+  heapsEl.innerHTML = '';
+  heaps.forEach((n, idx) => {
+    const col = document.createElement('div');
+    col.className = 'heap' + (n === 0 ? ' empty' : '');
+    const stack = document.createElement('div');
+    stack.className = 'stack';
+    col.appendChild(stack);
+    if (n === 0) {
+      const slot = document.createElement('div');
+      slot.className = 'slot';
+      stack.appendChild(slot);
+    }
+    for (let k = 0; k < n; k++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'token';
+      b.setAttribute('aria-label', 'Heap ' + (idx + 1) + ': take this token and the ' + (n - 1 - k) + ' above it');
+      b.addEventListener('click', () => take(idx, n - k));
+      b.addEventListener('mouseenter', () => preview(idx, n - k, true));
+      b.addEventListener('mouseleave', () => preview(idx, n - k, false));
+      stack.appendChild(b);
+    }
+    const lab = document.createElement('div');
+    lab.className = 'label';
+    lab.textContent = 'Heap ' + String.fromCharCode(65 + idx) + (heaps.length > 1 ? ' · ' + n : '');
+    col.appendChild(lab);
+    heapsEl.appendChild(col);
+  });
+  fit();
+}
+
+function preview(idx, count, on) {
+  if (over) return;
+  const col = heapsEl.children[idx];
+  if (!col) return;
+  const toks = col.querySelectorAll('.token');
+  toks.forEach((t, i) => {
+    if (i >= toks.length - count) t.classList.toggle('take', on);
+  });
+  if (on) {
+    hintEl.innerHTML = 'That takes <b>' + count + '</b> token' + (count === 1 ? '' : 's') + ' from heap ' +
+      String.fromCharCode(65 + idx) + '. Click to take them.';
+  } else {
+    hintEl.innerHTML = '<b>Click a token</b> to take it and every token above it in that heap.';
+  }
+}
+
+function fit() {
+  const availH = Math.max(120, stage.clientHeight - 110);
+  const maxN = Math.max(1, ...heaps);
+  const h = Math.max(16, Math.min(64, Math.floor((availH - (maxN - 1) * 6) / maxN)));
+  document.documentElement.style.setProperty('--th', h + 'px');
+}
+
+function take(idx, count) {
+  if (over) return;
+  if (count < 1 || count > heaps[idx]) return;
+  history.push({ heaps: heaps.slice(), turn });
+  heaps[idx] -= count;
+
+  if (total() === 0) {
+    over = true;
+    winner = turn;
+    overReason = 'Player ' + turn + ' took the last token. In normal play, taking the last token wins.';
+    render();
+    return;
+  }
+  turn = 3 - turn;
+  render();
+}
+
+function undo() {
+  if (!history.length) return;
+  const prev = history.pop();
+  heaps = prev.heaps; turn = prev.turn;
+  over = false; winner = 0; overReason = '';
+  render();
+}
+
+function render() {
+  buildHeaps();
+  leftEl.textContent = total();
+  undoBtn.disabled = history.length === 0;
+  overEl.classList.toggle('show', over);
+  if (over) {
+    turnEl.textContent = 'Player ' + winner + ' wins';
+    turnEl.className = 'win';
+    overTitle.textContent = 'Player ' + winner + ' wins';
+    overText.textContent = overReason;
+  } else {
+    turnEl.textContent = 'Player ' + turn;
+    turnEl.className = 'p' + turn;
+  }
+  analysisEl.classList.toggle('show', showNumbers);
+  if (showNumbers) {
+    const x = xorAll();
+    analysisEl.innerHTML =
+      'heaps: ' + heaps.join(', ') +
+      '   xor: ' + heaps.join(' ⊕ ') + ' = <b>' + x + '</b>' +
+      '<div class="row2">' + (x === 0
+        ? 'xor 0 → <span class="lose">losing</span> for the player to move (second player wins with perfect play)'
+        : 'xor ' + x + ' → <span class="win">winning</span> for the player to move: move to make the xor 0') + '</div>';
+  }
+}
+
+function inProgress() { return history.length > 0 && !over; }
+function confirmDiscard() { return !inProgress() || confirm('Start new heaps? The game in progress will be cleared.'); }
+function setHint(html) { hintEl.innerHTML = html; }
+
+function readSizes() {
+  const n = parseInt(document.getElementById('heapCount').value, 10);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const v = parseInt(document.getElementById('h' + i).value, 10);
+    out.push(isFinite(v) ? Math.max(0, Math.min(12, v)) : 0);
+  }
+  return out;
+}
+
+document.getElementById('heapCount').addEventListener('change', () => {
+  if (!confirmDiscard()) { document.getElementById('heapCount').value = String(heaps.length); return; }
+  const n = parseInt(document.getElementById('heapCount').value, 10);
+  for (let i = 0; i < 3; i++) {
+    const inp = document.getElementById('h' + i);
+    inp.classList.toggle('hidden', i >= n);
+    if (i >= heaps.length) inp.value = inp.value || '3';
+  }
+  newBoard(readSizes());
+});
+for (let i = 0; i < 3; i++) {
+  document.getElementById('h' + i).addEventListener('change', () => {
+    if (!confirmDiscard()) { render(); return; }
+    newBoard(readSizes());
+  });
+}
+document.getElementById('undoBtn').addEventListener('click', undo);
+document.getElementById('overUndoBtn').addEventListener('click', undo);
+document.getElementById('newBtn').addEventListener('click', () => { if (confirmDiscard()) newBoard(readSizes()); });
+document.getElementById('againBtn').addEventListener('click', () => newBoard(startHeaps.slice()));
+document.getElementById('anaBtn').addEventListener('click', ev => {
+  showNumbers = !showNumbers;
+  ev.currentTarget.classList.toggle('on', showNumbers);
+  ev.currentTarget.setAttribute('aria-pressed', String(showNumbers));
+  render();
+});
+
+const fsBtn = document.getElementById('fsBtn');
+if (!document.documentElement.requestFullscreen) fsBtn.hidden = true;
+fsBtn.addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    const req = document.documentElement.requestFullscreen();
+    if (req && req.catch) req.catch(() => { fsBtn.textContent = 'Full screen blocked'; });
+  } else if (document.exitFullscreen) document.exitFullscreen();
+});
+
+let resizeRaf = 0;
+function scheduleFit() { if (resizeRaf) return; resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; fit(); }); }
+window.addEventListener('resize', scheduleFit);
+
+document.addEventListener('keydown', ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+  if (ev.target && /input|select|textarea/i.test(ev.target.tagName)) return;
+  if (ev.key === 'u' || ev.key === 'U') undo();
+  if (ev.key === 'r' || ev.key === 'R') {
+    if (inProgress()) {
+      if (Date.now() - resetArmedAt < 3000) { resetArmedAt = 0; newBoard(readSizes()); }
+      else { resetArmedAt = Date.now(); setHint('Press <b>R</b> again within 3 seconds to clear the game in progress.'); }
+    } else newBoard(readSizes());
+  }
+  if (ev.key === 'f' || ev.key === 'F') fsBtn.click();
+});
+
+newBoard([5]);
+</script>
+</body>
+</html>

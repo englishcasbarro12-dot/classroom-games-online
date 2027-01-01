@@ -88,7 +88,7 @@
   @media (max-width: 1500px) {
     header { gap: 10px; padding: 8px 12px; }
     .title span { display: none; }
-    .seeds { font-size: 0; gap: 4px; }
+    .seeds { font-size: 0.7rem; gap: 4px; }
     .stat { min-width: 52px; }
   }
   @media (max-width: 820px) {
@@ -107,18 +107,20 @@
     <div class="title">Sprouts<span>Brussels Sprouts — draw a curve, leave a hash mark</span></div>
     <div id="turn" class="p1">Player 1 to draw</div>
     <div class="stats">
-      <div class="stat"><div class="k">Spots (V)</div><div class="v" id="sV">1</div></div>
-      <div class="stat"><div class="k">Lines (E)</div><div class="v" id="sE">0</div></div>
-      <div class="stat"><div class="k">Regions (F)</div><div class="v" id="sF">1</div></div>
+      <div class="stat"><div class="k">Dots (V)</div><div class="v" id="sV">5</div></div>
+      <div class="stat"><div class="k">Edges (E)</div><div class="v" id="sE">4</div></div>
+      <div class="stat"><div class="k">Faces (F)</div><div class="v" id="sF">1</div></div>
       <div class="stat"><div class="k">Open ends</div><div class="v" id="sA">4</div></div>
-      <div class="stat"><div class="k">V − E + F</div><div class="v" id="sX">2</div></div>
+      <div class="stat" title="V − E + F = 2 when all the crosses are joined into one picture; every separate piece adds 1."><div class="k">V − E + F</div><div class="v" id="sX">2</div></div>
     </div>
     <div class="actions">
       <div class="seeds">New board:
-        <button data-seed="1" class="on" title="Start with 1 spot">1</button>
-        <button data-seed="2" title="Start with 2 spots">2</button>
-        <button data-seed="3" title="Start with 3 spots">3</button>
-        <button data-seed="4" title="Start with 4 spots">4</button>
+        <button data-seed="1" class="on" title="Start with 1 cross">1</button>
+        <button data-seed="2" title="Start with 2 crosses">2</button>
+        <button data-seed="3" title="Start with 3 crosses">3</button>
+        <button data-seed="4" title="Start with 4 crosses">4</button>
+        <button data-seed="5" title="Start with 5 crosses">5</button>
+        <button data-seed="6" title="Start with 6 crosses">6</button>
       </div>
       <button class="btn" id="undoBtn">Undo</button>
       <button class="btn ghost" id="resetBtn">Reset</button>
@@ -129,21 +131,24 @@
   <main id="stage"><canvas id="board"></canvas></main>
 
   <footer>
-    <span id="hint"><b>Press on a bright open end</b>, drag the curve you want, and release on another open end.</span>
-    <span class="legend"><span class="dotL">●</span> open end &nbsp; <span style="color:var(--line)">━</span> your curve &nbsp; <span style="color:var(--line)">/</span> hash mark</span>
+    <span id="hint"><b>Press a green dot</b>, drag the line you want, and release on another green dot.</span>
+    <span class="legend"><span class="dotL">●</span> open end &nbsp; <span style="color:var(--line)">━</span> your line &nbsp; <span style="color:var(--line)">/</span> new crossing</span>
   </footer>
 </div>
 
 <script>
 /* ------------------------------------------------------------------ *
  * Sprouts — freehand version
- *  - You draw the curve yourself (press an open end, drag, release on
- *    another open end). Paths are smoothed and snapped to the ends.
- *  - Each new spot is marked with a single HASH MARK across the curve
- *    (never a plus). Its two tips are the new open ends.
- *  - Curves may not cross existing curves or run through another spot.
- *  - Stats: V spots, E lines (each curve is 2 lines split at its spot),
- *           F regions, open ends, and V - E + F.
+ *  - The board starts with n CROSSES (n = 1..6), each drawn as a + with
+ *    a green dot on each of its 4 tips.
+ *  - You draw the line yourself (press a dot, drag, release on another
+ *    dot). Paths are smoothed and snapped to the dots.
+ *  - A new crossing is marked with a single HASH MARK across the line
+ *    (never a plus). Its two tips are the two new dots.
+ *  - Lines may not cross existing lines or run through another crossing.
+ *  - Stats follow the slides: V dots (5 per cross + 3 per move),
+ *           E edges/line pieces (4 per cross + 4 per move), F faces,
+ *           open ends, and V - E + F (= 2 when the picture is one piece).
  * ------------------------------------------------------------------ */
 const W = 1200, H = 800;      // logical board
 const TICK = 34;              // half length of a hash mark
@@ -239,8 +244,9 @@ function segDist(p, a, b) {
 
 /* ---------------- model ---------------- */
 
-// A vertex is a HASH MARK. For a fresh spot (4 arms) the mark is drawn
-// horizontally and the four arms sit at its two tips and above/below.
+// A vertex is a HASH MARK. For a fresh cross (4 arms) the mark is drawn
+// as a PLUS SIGN: two strokes meeting at the centre, with the four free
+// ends sitting on the four tips. Its 4 arms are the four arms of the +.
 function seedVertex(x, y) {
   return {
     x, y, angle: 0, seed: true,
@@ -251,6 +257,20 @@ function seedVertex(x, y) {
       { x, y: y - TICK, free: true }
     ]
   };
+}
+
+// The drawn strokes of a vertex, as segments. A fresh cross has two
+// (the two strokes of the +); a crossing made on a line has one.
+// A vertex's strokes never move once it exists, so they are cached.
+const barsCache = new WeakMap();
+function vertexBars(v) {
+  let bars = barsCache.get(v);
+  if (bars) return bars;
+  const cx = Math.cos(v.angle) * TICK, cy = Math.sin(v.angle) * TICK;
+  bars = [{ x1: v.x - cx, y1: v.y - cy, x2: v.x + cx, y2: v.y + cy }];
+  if (v.seed) bars.push({ x1: v.x, y1: v.y - TICK, x2: v.x, y2: v.y + TICK });
+  barsCache.set(v, bars);
+  return bars;
 }
 
 // A vertex made on a curve: the mark lies ACROSS that curve, and its
@@ -277,13 +297,13 @@ function initGame(n) {
   winner = 0;
   drag = null;
   hover = null;
-  const gap = 300;
+  const gap = nSeeds > 1 ? Math.min(300, (W - 260) / (nSeeds - 1)) : 0;
   const startX = W / 2 - ((nSeeds - 1) * gap) / 2;
   for (let i = 0; i < nSeeds; i++) {
     const x = startX + i * gap, y = H / 2 + ((i % 2) ? 40 : -40);
     vertices.push(seedVertex(x, y));
   }
-  setHint('<b>Press on a bright open end</b>, drag the curve you want, and release on another open end.');
+  setHint('<b>Press a green dot</b>, drag the line you want, and release on another green dot.');
   updateUI();
   draw();
 }
@@ -307,8 +327,12 @@ function compCount() {
 }
 
 function stats() {
-  const V = vertices.length;
-  const E = curves.length * 2;
+  // Counts follow the slides: V = dots (each cross starts with 5 dots —
+  // its centre and its 4 line ends — and each new crossing adds 3),
+  // E = line pieces between dots, F = faces (the outside counts as one).
+  const n = nSeeds, m = curves.length;
+  const V = 5 * n + 3 * m;
+  const E = 4 * n + 4 * m;
   const C = compCount();
   const F = E - V + 1 + C;
   let arms = 0;
@@ -351,13 +375,14 @@ function strokeCurve(pts, color, width, dashed) {
 }
 
 function drawVertex(v, vi) {
-  const hx = Math.cos(v.angle) * TICK, hy = Math.sin(v.angle) * TICK;
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#f8fafc';
   ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(v.x - hx, v.y - hy);
-  ctx.lineTo(v.x + hx, v.y + hy);
+  for (const b of vertexBars(v)) {
+    ctx.moveTo(b.x1, b.y1);
+    ctx.lineTo(b.x2, b.y2);
+  }
   ctx.stroke();
 
   v.arms.forEach((a, ai) => {
@@ -426,13 +451,15 @@ function armAt(p) {
 // One strict validator, shared by player drags and by the end-of-game
 // check. A stroke is legal only if:
 //   - it stays on the board,
-//   - it never crosses or doubles back along itself,
 //   - it never touches an existing curve,
 //   - it never touches any spot's hash mark or any open-end dot,
 //     apart from the short stretch where it leaves / meets its own
 //     two anchor dots,
+//   - it never crosses or doubles back along itself,
 //   - there is a clear place on it for the new hash mark (which must
 //     also clear the new curve and its own two new open ends).
+// The cheap obstacle checks run first so a refused stroke is rejected
+// quickly; the self-crossing test is the most expensive one.
 
 function cumOf(path) {
   const cum = [0];
@@ -466,29 +493,9 @@ function pathIsLegal(path, sRef, eRef, cum, total) {
     if (p.x < 0 || p.x > W || p.y < 0 || p.y > H) return false;
   }
 
-  // 1. no crossing itself and no doubling back along itself. The short
-  //    start and end stretches may come close where they meet at a spot.
-  for (let i = 0; i < n - 1; i++) {
-    for (let j = i + 3; j < n - 1; j++) {
-      if (segInt(path[i], path[i + 1], path[j], path[j + 1])) return false;
-    }
-  }
-  const slim = CLEAR_CURVE + SEG, slim2 = slim * slim;
-  for (let i = 0; i < n; i++) {
-    const pi = path[i];
-    const zi = cum[i] <= ANCHOR_ZONE || total - cum[i] <= ANCHOR_ZONE;
-    for (let j = i + 4; j < n - 1; j++) {
-      const q = path[j];
-      const dx = pi.x - q.x, dy = pi.y - q.y;
-      if (dx * dx + dy * dy > slim2) continue;
-      if (zi && (cum[j] <= ANCHOR_ZONE || total - cum[j] <= ANCHOR_ZONE)) continue;
-      if (segDist(pi, path[j], path[j + 1]) < CLEAR_CURVE) return false;
-    }
-  }
-
   const pbb = bboxOf(path);
 
-  // 2. existing curves: strict, no anchor exemptions
+  // 1. existing curves: strict, no anchor exemptions
   for (const c of curves) {
     const o = c.pts;
     const cb = c._bb || (c._bb = bboxOf(o));
@@ -506,24 +513,25 @@ function pathIsLegal(path, sRef, eRef, cum, total) {
     }
   }
 
-  // 3. spots: a hash mark is a segment, not a point. Only the anchor's
-  //    own bar is forgiven, and only for the stretch that touches it.
+  // 2. spots: a mark is made of segments, not a point. Only the anchor's
+  //    own mark is forgiven, and only for the stretch that touches it.
   for (let vi = 0; vi < vertices.length; vi++) {
     const v = vertices[vi];
-    const cx = Math.cos(v.angle) * TICK, cy = Math.sin(v.angle) * TICK;
-    const m1 = { x: v.x - cx, y: v.y - cy }, m2 = { x: v.x + cx, y: v.y + cy };
-    const bx1 = Math.min(m1.x, m2.x) - CLEAR_SPOT, bx2 = Math.max(m1.x, m2.x) + CLEAR_SPOT;
-    const by1 = Math.min(m1.y, m2.y) - CLEAR_SPOT, by2 = Math.max(m1.y, m2.y) + CLEAR_SPOT;
-    if (pbb.x2 < bx1 || pbb.x1 > bx2 || pbb.y2 < by1 || pbb.y1 > by2) continue;
     const ownS = vi === sRef.vi, ownE = vi === eRef.vi;
-    for (let i = 0; i < n; i++) {
-      if (ownS && cum[i] <= ANCHOR_ZONE) continue;
-      if (ownE && total - cum[i] <= ANCHOR_ZONE) continue;
-      if (segDist(path[i], m1, m2) < CLEAR_SPOT) return false;
+    for (const bar of vertexBars(v)) {
+      const bx1 = Math.min(bar.x1, bar.x2) - CLEAR_SPOT, bx2 = Math.max(bar.x1, bar.x2) + CLEAR_SPOT;
+      const by1 = Math.min(bar.y1, bar.y2) - CLEAR_SPOT, by2 = Math.max(bar.y1, bar.y2) + CLEAR_SPOT;
+      if (pbb.x2 < bx1 || pbb.x1 > bx2 || pbb.y2 < by1 || pbb.y1 > by2) continue;
+      const p1 = { x: bar.x1, y: bar.y1 }, p2 = { x: bar.x2, y: bar.y2 };
+      for (let i = 0; i < n; i++) {
+        if (ownS && cum[i] <= ANCHOR_ZONE) continue;
+        if (ownE && total - cum[i] <= ANCHOR_ZONE) continue;
+        if (segDist(path[i], p1, p2) < CLEAR_SPOT) return false;
+      }
     }
   }
 
-  // 4. open-end dots: everything except the two anchor dots themselves
+  // 3. open-end dots: everything except the two anchor dots themselves
   for (let vi = 0; vi < vertices.length; vi++) {
     const v = vertices[vi];
     for (let ai = 0; ai < v.arms.length; ai++) {
@@ -533,6 +541,28 @@ function pathIsLegal(path, sRef, eRef, cum, total) {
       if (a.x < pbb.x1 - CLEAR_ARM || a.x > pbb.x2 + CLEAR_ARM ||
           a.y < pbb.y1 - CLEAR_ARM || a.y > pbb.y2 + CLEAR_ARM) continue;
       for (let i = 0; i < n; i++) if (dist(path[i], a) < CLEAR_ARM) return false;
+    }
+  }
+
+  // 4. no crossing itself and no doubling back along itself. The short
+  //    start and end stretches may come close where they meet at a spot.
+  //    Checked last: a stroke that hits the drawing is refused earlier and
+  //    cheaper, and a curve that is about to fail never pays for this.
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = i + 3; j < n - 1; j++) {
+      if (segInt(path[i], path[i + 1], path[j], path[j + 1])) return false;
+    }
+  }
+  const slim = CLEAR_CURVE + SEG, slim2 = slim * slim;
+  for (let i = 0; i < n; i++) {
+    const pi = path[i];
+    const zi = cum[i] <= ANCHOR_ZONE || total - cum[i] <= ANCHOR_ZONE;
+    for (let j = i + 4; j < n - 1; j++) {
+      const q = path[j];
+      const dx = pi.x - q.x, dy = pi.y - q.y;
+      if (dx * dx + dy * dy > slim2) continue;
+      if (zi && (cum[j] <= ANCHOR_ZONE || total - cum[j] <= ANCHOR_ZONE)) continue;
+      if (segDist(pi, path[j], path[j + 1]) < CLEAR_CURVE) return false;
     }
   }
 
@@ -552,9 +582,13 @@ function markIsClear(p, angle, sRef, eRef, path, cum, segBoxes) {
   // geometry that does not move while we try positions: hoist it out of the loop
   const bars = [];
   for (const v of vertices) {
-    const cx = Math.cos(v.angle) * TICK, cy = Math.sin(v.angle) * TICK;
-    const x1 = v.x - cx, y1 = v.y - cy, x2 = v.x + cx, y2 = v.y + cy;
-    bars.push({ x1, y1, x2, y2, bx1: Math.min(x1, x2), bx2: Math.max(x1, x2), by1: Math.min(y1, y2), by2: Math.max(y1, y2) });
+    for (const b of vertexBars(v)) {
+      bars.push({
+        x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2,
+        bx1: Math.min(b.x1, b.x2), bx2: Math.max(b.x1, b.x2),
+        by1: Math.min(b.y1, b.y2), by2: Math.max(b.y1, b.y2)
+      });
+    }
   }
   const arms = [];
   for (let vi = 0; vi < vertices.length; vi++) {
@@ -721,9 +755,9 @@ function setHint(html) { document.getElementById('hint').innerHTML = html; }
 // Rebuild the status line from state (never from something typed mid-drag).
 function refreshHint() {
   if (finished && winner) {
-    setHint('<b>No legal curve left</b> — Player ' + winner + ' wins. (V − E + F is still ' + stats().X + '.)');
+    setHint('<b>No legal line left</b> — Player ' + winner + ' wins. (V − E + F is still ' + stats().X + '.)');
   } else {
-    setHint('<b>Player ' + player + '</b> draws next — press an open end and drag your curve.');
+    setHint('<b>Player ' + player + '</b> draws next — press a green dot and drag your line.');
   }
 }
 
@@ -762,7 +796,7 @@ cvs.addEventListener('pointerdown', ev => {
   const p = toLogical(ev);
   const hit = armAt(p);
   if (!hit) {
-    setHint('Start on a <b>bright open end</b> (the green dots).');
+    setHint('Start on a <b>green dot</b>.');
     return;
   }
   ev.preventDefault();
@@ -770,7 +804,7 @@ cvs.addEventListener('pointerdown', ev => {
   const arm = vertices[hit.vi].arms[hit.ai];
   drag = { vi: hit.vi, ai: hit.ai, pts: [{ x: arm.x, y: arm.y }], ptr: { x: arm.x, y: arm.y }, pid: ev.pointerId };
   hover = null;
-  setHint('Keep dragging — release on another open end.');
+  setHint('Keep dragging — release on another green dot.');
   draw();
 });
 
@@ -802,11 +836,11 @@ function endDrag(ev, cancelled) {
   drag = null;
   const p = toLogical(ev);
 
-  if (cancelled) { setHint('Curve cancelled.'); draw(); return; }
+  if (cancelled) { setHint('Line cancelled.'); draw(); return; }
 
   const hit = armAt(p);
   if (!hit || (hit.vi === d.vi && hit.ai === d.ai)) {
-    setHint('Finish on a <b>different open end</b> — the curve was not placed.');
+    setHint('Finish on a <b>different green dot</b> — the line was not placed.');
     draw();
     return;
   }
@@ -824,12 +858,12 @@ function endDrag(ev, cancelled) {
 
   const result = evaluateStroke(pts, { vi: d.vi, ai: d.ai }, hit);
   if (!result) {
-    setHint('That curve is <b>too short, leaves the board, or crosses a line, a spot or an open end</b> — try another way round.');
+    setHint('That line is <b>too short, leaves the board, or crosses a line, a cross or a dot</b> — try another way round.');
     draw();
     return;
   }
   if (!result.mark) {
-    setHint('There is no <b>clear room for the hash mark</b> on that curve — bend it somewhere with more space.');
+    setHint('There is no <b>clear room for the new crossing</b> on that line — bend it somewhere with more space.');
     draw();
     return;
   }
@@ -916,7 +950,7 @@ document.addEventListener('keydown', ev => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
   if (ev.target && /input|select|textarea/i.test(ev.target.tagName)) return;
   if (drag) {
-    if (ev.key === 'Escape') { ev.preventDefault(); cancelDrag(); setHint('Curve cancelled.'); draw(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); cancelDrag(); setHint('Line cancelled.'); draw(); }
     return;
   }
   if (ev.key === 'u' || ev.key === 'U') document.getElementById('undoBtn').click();

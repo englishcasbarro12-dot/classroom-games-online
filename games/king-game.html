@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The King Game — Impartial Game</title>
+<style>
+  :root {
+    --bg: #10161c;
+    --panel: #18212a;
+    --ink: #eef4f8;
+    --dim: #9fb0bf;
+    --p1: #34d399;
+    --p2: #c084fc;
+    --gold: #fde68a;
+    --tile-a: #2d3b48;
+    --tile-b: #232f3b;
+    --edge: #33424f;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid #24313d;
+    flex-wrap: wrap;
+  }
+  .title { font-size: 1.25rem; font-weight: 800; line-height: 1.05; }
+  .title span { display: block; font-size: 0.76rem; font-weight: 500; color: var(--dim); }
+
+  #turn {
+    font-weight: 800;
+    font-size: 1.3rem;
+    padding: 5px 16px;
+    border-radius: 999px;
+    background: #1f2a34;
+    border: 2px solid #33424f;
+    white-space: nowrap;
+  }
+  #turn.p1 { color: var(--p1); border-color: rgba(52, 211, 153, .65); }
+  #turn.p2 { color: var(--p2); border-color: rgba(192, 132, 252, .65); }
+  #turn.win { color: #fff; background: #14532d; border-color: var(--p1); }
+
+  .count { margin-left: auto; text-align: center; }
+  .count .k { font-size: 0.72rem; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+  .count .v { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .field { display: flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--dim); white-space: nowrap; }
+  select, button {
+    font: inherit;
+    color: var(--ink);
+    background: #222e39;
+    border: 1px solid #3a4a59;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+  }
+  button { font-weight: 700; cursor: pointer; }
+  button:hover:not(:disabled) { background: #2c3b49; }
+  button:focus-visible, select:focus-visible, .cell:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  button:disabled { opacity: .4; cursor: default; }
+
+  main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+  }
+  #wrap { position: relative; }
+
+  #board {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), 1fr);
+    grid-template-rows: repeat(var(--rows), 1fr);
+    width: 100%;
+    height: 100%;
+    background: #0c1218;
+    border: 3px solid var(--edge);
+    border-radius: 14px;
+  }
+  .cell {
+    border: 0;
+    margin: 0;
+    padding: 3.2%;
+    background: transparent;
+    border-radius: 0;
+    display: block;
+    min-width: 0;
+    min-height: 0;
+  }
+  .cell:focus-visible { outline-offset: -4px; }
+  .tile {
+    width: 100%;
+    height: 100%;
+    border-radius: 22%;
+    background: var(--tile-a);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background .12s, box-shadow .12s;
+  }
+  .cell.alt .tile { background: var(--tile-b); }
+
+  .dot {
+    width: 26%;
+    height: 26%;
+    border-radius: 50%;
+    background: var(--p1);
+    opacity: .55;
+    transition: transform .12s, opacity .12s;
+  }
+  .cell.legal { cursor: pointer; }
+  .cell.legal.p2 .dot { background: var(--p2); }
+  .cell.legal:hover .dot,
+  .cell.legal:focus-visible .dot { transform: scale(1.9); opacity: 1; }
+  .cell.legal:hover .tile { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .28); }
+  .cell.from .tile { box-shadow: inset 0 0 0 3px rgba(253, 230, 138, .5); }
+
+  #king {
+    position: absolute;
+    left: calc(var(--kc) * (100% / var(--cols)));
+    top: calc(var(--kr) * (100% / var(--rows)));
+    width: calc(100% / var(--cols));
+    height: calc(100% / var(--rows));
+    padding: 3.2%;
+    pointer-events: none;
+    transition: left .18s ease, top .18s ease;
+  }
+  #king svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 8px rgba(0,0,0,.55)); }
+  #king.p2 svg .body { fill: #e9d5ff; }
+
+  #banner {
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+    background: rgba(8, 13, 18, .68);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    text-align: center;
+    padding: 20px;
+  }
+  #banner[hidden] { display: none; }
+  #banner .who { font-size: clamp(2rem, 5vw, 3.4rem); font-weight: 800; line-height: 1.05; }
+  #banner .sub { font-size: 1.05rem; color: var(--dim); }
+  #banner button { font-size: 1.1rem; padding: 10px 22px; }
+
+  footer {
+    padding: 8px 16px 12px;
+    background: var(--panel);
+    border-top: 1px solid #24313d;
+    color: var(--dim);
+    font-size: 0.95rem;
+    text-align: center;
+    line-height: 1.35;
+  }
+  footer b { color: var(--ink); }
+  #trail {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.95rem;
+    color: var(--dim);
+    margin-bottom: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-height: 1.2em;
+  }
+  #trail b { color: var(--ink); font-weight: 600; }
+  #trail .m1 { color: var(--p1); }
+  #trail .m2 { color: var(--p2); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">The King Game<span>Impartial game · two players · one screen</span></div>
+    <div id="turn" class="p1" role="status" aria-live="polite">Player 1 to move</div>
+    <div class="count">
+      <div class="k">Move</div>
+      <div class="v" id="moveNum">0</div>
+    </div>
+    <div class="actions">
+      <label class="field">Board
+        <select id="size" aria-label="Board size">
+          <option value="2,2">2 × 2</option>
+          <option value="2,3">2 rows × 3 cols</option>
+          <option value="3,3">3 × 3</option>
+          <option value="3,4">3 rows × 4 cols</option>
+          <option value="4,4" selected>4 × 4</option>
+          <option value="5,5">5 × 5</option>
+          <option value="6,6">6 × 6</option>
+        </select>
+      </label>
+      <button id="undo" type="button" disabled>Undo</button>
+      <button id="reset" type="button">Reset</button>
+      <button id="fs" type="button">Full screen</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="wrap" aria-label="Game board">
+      <div id="board" role="group" aria-label="King board"></div>
+      <div id="king" aria-hidden="true">
+        <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+          <path class="body" d="M14 74 L10 44 L30 56 L50 26 L70 56 L90 44 L86 74 Z" fill="#fde68a" stroke="#8a6a1f" stroke-width="4" stroke-linejoin="round"/>
+          <rect class="body" x="14" y="76" width="72" height="14" rx="7" fill="#fde68a" stroke="#8a6a1f" stroke-width="4"/>
+          <circle class="body" cx="50" cy="26" r="7" fill="#fde68a" stroke="#8a6a1f" stroke-width="4"/>
+          <circle class="body" cx="10" cy="44" r="6" fill="#fde68a" stroke="#8a6a1f" stroke-width="4"/>
+          <circle class="body" cx="90" cy="44" r="6" fill="#fde68a" stroke="#8a6a1f" stroke-width="4"/>
+        </svg>
+      </div>
+      <div id="banner" hidden>
+        <div class="who" id="bannerWho"></div>
+        <div class="sub" id="bannerSub"></div>
+        <button id="again" type="button">Play again</button>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div id="trail" aria-label="Moves played"></div>
+    <b>How to move:</b> the king may go one square <b>left</b>, one square <b>down</b>, or one square <b>diagonally down-left</b>.
+    No move means you lose. So the player who moves the king onto the bottom-left corner wins.
+  </footer>
+</div>
+
+<script>
+(function () {
+  var board = document.getElementById('board');
+  var wrap = document.getElementById('wrap');
+  var kingEl = document.getElementById('king');
+  var turnEl = document.getElementById('turn');
+  var moveEl = document.getElementById('moveNum');
+  var undoBtn = document.getElementById('undo');
+  var resetBtn = document.getElementById('reset');
+  var fsBtn = document.getElementById('fs');
+  var sizeSel = document.getElementById('size');
+  var banner = document.getElementById('banner');
+  var bannerWho = document.getElementById('bannerWho');
+  var bannerSub = document.getElementById('bannerSub');
+  var againBtn = document.getElementById('again');
+  var trailEl = document.getElementById('trail');
+
+  var rows = 4, cols = 4;
+  var history = [];   // positions after each move: {r, c}
+  var cells = [];     // cell buttons by index r * cols + c
+
+  function start() { return { r: 0, c: cols - 1 }; }
+  function goal() { return { r: rows - 1, c: 0 }; }
+  function pos() { return history.length ? history[history.length - 1] : start(); }
+  function turn() { return history.length % 2 === 0 ? 1 : 2; }
+  function over() { var p = pos(); return history.length > 0 && p.r === rows - 1 && p.c === 0; }
+
+  function legalFrom(p) {
+    var out = [];
+    if (p.c > 0) out.push({ r: p.r, c: p.c - 1 });
+    if (p.r < rows - 1) out.push({ r: p.r + 1, c: p.c });
+    if (p.r < rows - 1 && p.c > 0) out.push({ r: p.r + 1, c: p.c - 1 });
+    return out;
+  }
+
+  function buildBoard() {
+    board.innerHTML = '';
+    cells = [];
+    board.style.setProperty('--cols', cols);
+    board.style.setProperty('--rows', rows);
+    wrap.style.setProperty('--cols', cols);
+    wrap.style.setProperty('--rows', rows);
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cell' + (((r + c) % 2) ? ' alt' : '');
+        b.dataset.r = r;
+        b.dataset.c = c;
+        b.setAttribute('aria-label', 'Row ' + (r + 1) + ', column ' + (c + 1));
+        b.appendChild(document.createElement('span')).className = 'tile';
+        board.appendChild(b);
+        cells.push(b);
+      }
+    }
+    layout();
+  }
+
+  function layout() {
+    var header = document.querySelector('header').getBoundingClientRect().height;
+    var footer = document.querySelector('footer').getBoundingClientRect().height;
+    var availW = window.innerWidth - 44;
+    var availH = window.innerHeight - header - footer - 44;
+    var w = Math.floor(Math.min(availW, (availH * cols) / rows));
+    w = Math.max(180, w);
+    wrap.style.width = w + 'px';
+    wrap.style.height = Math.floor((w * rows) / cols) + 'px';
+  }
+
+  function render() {
+    var p = pos();
+    var t = turn();
+    var isOver = over();
+    var targets = isOver ? [] : legalFrom(p);
+    var prev = history.length > 1 ? history[history.length - 2] : null;
+
+    for (var i = 0; i < cells.length; i++) {
+      var b = cells[i];
+      var r = +b.dataset.r, c = +b.dataset.c;
+      var tile = b.firstChild;
+      var isLegal = targets.some(function (m) { return m.r === r && m.c === c; });
+      b.classList.toggle('legal', isLegal);
+      b.classList.toggle('p2', t === 2);
+      b.classList.toggle('from', !!prev && prev.r === r && prev.c === c);
+      b.disabled = !isLegal;
+      b.setAttribute('aria-label',
+        'Row ' + (r + 1) + ', column ' + (c + 1) +
+        (isLegal ? ' — legal move' : ''));
+      if (isLegal) {
+        if (!tile.firstChild) tile.appendChild(document.createElement('span')).className = 'dot';
+        else tile.firstChild.className = 'dot';
+      } else if (tile.firstChild) {
+        tile.removeChild(tile.firstChild);
+      }
+    }
+
+    kingEl.style.setProperty('--kc', p.c);
+    kingEl.style.setProperty('--kr', p.r);
+    kingEl.classList.toggle('p2', t === 2);
+
+    moveEl.textContent = String(history.length);
+    undoBtn.disabled = history.length === 0;
+
+    trailEl.innerHTML = '';
+    if (history.length) {
+      var lab = document.createElement('b');
+      lab.textContent = 'Moves: ';
+      trailEl.appendChild(lab);
+      for (var k = 0; k < history.length; k++) {
+        var prevP = k === 0 ? start() : history[k - 1];
+        var curP = history[k];
+        var dr = curP.r - prevP.r, dc = curP.c - prevP.c;
+        var glyph = dc === -1 && dr === 0 ? '\u2190' : dr === 1 && dc === 0 ? '\u2193' : '\u2199';
+        var sp = document.createElement('span');
+        sp.className = k % 2 === 0 ? 'm1' : 'm2';
+        sp.textContent = glyph + ' ';
+        trailEl.appendChild(sp);
+      }
+    }
+
+    if (isOver) {
+      var w = history.length % 2 === 1 ? 1 : 2;
+      turnEl.textContent = 'Player ' + w + ' wins';
+      turnEl.className = 'win';
+      bannerWho.textContent = 'Player ' + w + ' wins!';
+      bannerWho.style.color = w === 1 ? 'var(--p1)' : 'var(--p2)';
+      bannerSub.textContent = 'The king reached the bottom-left corner in ' +
+        history.length + (history.length === 1 ? ' move.' : ' moves.');
+      banner.hidden = false;
+      againBtn.focus();
+    } else {
+      turnEl.textContent = 'Player ' + t + ' to move';
+      turnEl.className = t === 1 ? 'p1' : 'p2';
+      banner.hidden = true;
+    }
+  }
+
+  function moveTo(r, c) {
+    var p = pos();
+    var ok = !over() && legalFrom(p).some(function (m) { return m.r === r && m.c === c; });
+    if (!ok) return;
+    history.push({ r: r, c: c });
+    render();
+  }
+
+  function reset() {
+    history = [];
+    render();
+  }
+
+  board.addEventListener('click', function (e) {
+    var cell = e.target.closest('.cell');
+    if (!cell || cell.disabled) return;
+    moveTo(+cell.dataset.r, +cell.dataset.c);
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.target === sizeSel) return;
+    if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+    var p = pos();
+    if (over()) return;
+    if (e.key === 'ArrowLeft' && e.shiftKey) { e.preventDefault(); moveTo(p.r + 1, p.c - 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); moveTo(p.r, p.c - 1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); moveTo(p.r + 1, p.c); }
+    else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (history.length) { history.pop(); render(); } }
+  });
+
+  undoBtn.addEventListener('click', function () {
+    if (!history.length) return;
+    history.pop();
+    render();
+  });
+  resetBtn.addEventListener('click', reset);
+  againBtn.addEventListener('click', reset);
+
+  sizeSel.addEventListener('change', function () {
+    var parts = sizeSel.value.split(',');
+    rows = +parts[0];
+    cols = +parts[1];
+    history = [];
+    buildBoard();
+    render();
+  });
+
+  fsBtn.addEventListener('click', function () {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  });
+  document.addEventListener('fullscreenchange', function () {
+    fsBtn.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+    layout();
+  });
+
+  window.addEventListener('resize', function () {
+    layout();
+    render();
+  });
+
+  buildBoard();
+  render();
+})();
+</script>
+</body>
+</html>

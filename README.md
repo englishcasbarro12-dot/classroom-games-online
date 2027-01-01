@@ -1,13 +1,18 @@
 # classroom-games-online
-Classroom games: online dual Go + Domineering, Chomp for pairs with a student worksheet, and a projector-ready Brussels Sprouts.
+Classroom games: online dual Go + Domineering, the Unit 2 Grundy-number games (Chomp, Cram, Nim), the impartial King Game with a game-trees lab, and a projector-ready Brussels Sprouts.
 
 ## Pages
 - `index.html` — landing page with all games
 - `games/dual-game-online.html` — two-player Go & Domineering with 4-letter room codes
-- `games/chomp.html` — Chomp for pairs in breakout rooms: board opens immediately, square cookies size to the window, poison cookie bottom-left, chomp removes the cookie plus everything above and to the right, hover preview (two-tap on touch), 2×2 to 6×7, Undo, full screen.
+- `games/chomp.html` — Chomp for pairs in breakout rooms: board opens immediately, square cookies size to the window, poison cookie top-left, a bite removes the cookie plus everything below it and to its right, hover preview (two-tap on touch), presets 2×2 / 2×3 / 3×3 / 3×4 / 4×4 plus custom up to 6×7 (3×3 by default), Undo, full screen.
+- `games/cram.html` — Cram: place dominoes on pairs of free squares, either orientation; normal or misère play; boards 2×2, 2×3, 3×3, 3×4, 4×4 (default), 4×5, 5×5, 6×6; snap preview, move counter, Undo, Play again, full screen.
+- `games/nim.html` — Nim with 1–3 heaps: take any number of counters from one heap; optional "Numbers" panel shows the binary xor and whether the position is winning; Undo, Play again, full screen.
 - `worksheets/chomp-worksheet.pdf` — printable Chomp Strategy Lab (Grades 6–9): 3 student pages plus a teacher answer key page.
 
-- `games/brussels-sprouts.html` — teacher-led Brussels Sprouts for the projector: freehand curved lines between open ends, one hash mark per line, strict no-crossing rules with a plain-English reason when a move is refused, live V/E/F counts, 1–4 starting spots, large type, Undo, full screen.
+- `games/king-game.html` — the impartial King Game for two players on one screen (Zoom breakout-room friendly): a king starts top-right, moves one square left, down, or down-left; the player who moves it to the bottom-left corner wins. Boards 2×2 to 6×6 (4×4 default), legal moves marked, move counter plus a ← ↓ ↙ move trail, Undo, Reset, keyboard arrows (Shift+← is diagonal), full screen.
+- `worksheets/game-trees-worksheet.pdf` — printable Game Trees Lab (Grades 6–9, CTY Game Strategy Week 1): 5 student pages plus a 2-page teacher answer key and breakout-room timing notes. Uses the deck's coordinates — (x, y), columns left to right and rows bottom to top, so (1,1) is the bottom-left corner — and the lesson-plan notation ◯ (losing) / ✓ (winning). Covers game-tree vocabulary, building and labelling the 2×3 tree, backward induction, the 3×3 outcome grid, and leaf counting (Delannoy numbers).
+
+- `games/brussels-sprouts.html` — teacher-led Brussels Sprouts for the projector: board starts with 1–6 crosses (each a + with a green dot on its 4 tips), freehand curved lines from dot to dot, one new hash mark per line, strict no-crossing rules with a plain-English reason when a move is refused, live dot/edge/face counts that match the Unit 1 slides (V = 5n+3m, E = 4n+4m, F = 4n at the end), large type, Undo, Reset, full screen.
 
 ## Notes
 - Single file per game, no build step, no external CDN dependencies.

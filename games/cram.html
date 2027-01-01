@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cram — Classroom Game</title>
+<style>
+  :root {
+    --bg: #120c08;
+    --panel: #1c130c;
+    --ink: #f6ede1;
+    --dim: #c9b6a1;
+    --p1: #34d399;
+    --p2: #c084fc;
+    --slot: #3b2a1e;
+    --slot2: #241811;
+    --cell: 64px;
+    --gap: 6px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  header { display: flex; align-items: center; gap: 14px; padding: 8px 14px;
+    background: var(--panel); border-bottom: 1px solid #33231a; flex-wrap: wrap; }
+  .title { font-size: 1.25rem; font-weight: 800; line-height: 1.05; }
+  .title span { display: block; font-size: 0.76rem; font-weight: 500; color: var(--dim); }
+  #turn { font-weight: 800; font-size: 1.3rem; padding: 5px 16px; border-radius: 999px;
+    background: #241811; border: 2px solid #3b2a1e; white-space: nowrap; }
+  #turn.p1 { color: var(--p1); border-color: rgba(52,211,153,.6); }
+  #turn.p2 { color: var(--p2); border-color: rgba(192,132,252,.6); }
+  #turn.win { color: #fff; background: #14532d; border-color: #34d399; }
+  .count { margin-left: auto; text-align: center; }
+  .count .k { font-size: .72rem; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+  .count .v { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .field { display: flex; align-items: center; gap: 5px; font-size: .75rem; color: var(--dim); white-space: nowrap; }
+  select { background: #241811; color: var(--ink); border: 1px solid #3b2a1e; border-radius: 7px;
+    padding: 4px 6px; font-size: .8rem; font-weight: 700; }
+  .btn { background: #2a1d14; color: var(--ink); border: 1px solid #4a3526; border-radius: 8px;
+    padding: 6px 12px; font-size: .82rem; font-weight: 700; cursor: pointer; }
+  .btn:hover:not(:disabled) { background: #3a2818; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.ghost { background: transparent; }
+  .btn.on { background: #14532d; border-color: #34d399; color: #d1fae5; }
+
+  main { flex: 1; position: relative; display: grid; place-items: center; padding: 14px; min-height: 0; }
+  #tray { display: grid; grid-template-columns: repeat(var(--cols), var(--cell));
+    grid-template-rows: repeat(var(--rows), var(--cell)); gap: var(--gap);
+    padding: var(--gap); background: #241811; border-radius: 12px; border: 2px solid #3b2a1e;
+    max-width: 100%; max-height: 100%; }
+  .cell { width: var(--cell); height: var(--cell); border-radius: 6px; border: 1px solid var(--slot);
+    background: #1a1209; cursor: pointer; padding: 0; transition: background .1s, box-shadow .1s; }
+  .cell:hover { border-color: #6b4a30; }
+  .cell.preview { background: rgba(52,211,153,.35); border-color: var(--p1); }
+  .cell.bad { background: rgba(248,113,113,.18); border-color: #7f1d1d; }
+  .cell.p1 { background: linear-gradient(160deg, #34d399, #059669); border-color: #6ee7b7; cursor: default; }
+  .cell.p2 { background: linear-gradient(160deg, #c084fc, #7e22ce); border-color: #d8b4fe; cursor: default; }
+  .cell.off { opacity: .25; pointer-events: none; }
+
+  #over { position: absolute; inset: 0; display: none; place-items: center; background: rgba(10,6,4,.74); }
+  #over.show { display: grid; }
+  #over .box { background: #1c130c; border: 2px solid #4a3526; border-radius: 14px; padding: 22px 26px;
+    text-align: center; max-width: 340px; }
+  #over h2 { margin: 0 0 6px; font-size: 1.5rem; color: #fde68a; }
+  #over p { margin: 0 0 14px; color: #d8c8b4; font-size: .95rem; }
+  #over .row { display: flex; gap: 10px; justify-content: center; }
+
+  footer { display: flex; gap: 14px; align-items: center; padding: 8px 14px; background: var(--panel);
+    border-top: 1px solid #33231a; font-size: .8rem; color: var(--dim); }
+  footer b { color: var(--ink); }
+  #hint { flex: 1; min-width: 0; }
+  kbd { font-size: .72rem; padding: 1px 5px; border-radius: 4px; background: #2a1d14;
+    border: 1px solid #4a3526; color: var(--ink); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">Cram<span>Place a domino on two empty squares — last move wins</span></div>
+    <div id="turn" class="p1" role="status" aria-live="polite">Player 1</div>
+    <div class="count"><div class="k">Squares left</div><div class="v" id="left">16</div></div>
+    <div class="actions">
+      <label class="field">Size
+        <select id="size" aria-label="Board size">
+          <option value="2x2">2 x 2</option>
+          <option value="2x3">2 x 3</option>
+          <option value="3x3">3 x 3</option>
+          <option value="3x4">3 x 4</option>
+          <option value="4x4" selected>4 x 4</option>
+          <option value="4x5">4 x 5</option>
+          <option value="5x5">5 x 5</option>
+          <option value="6x6">6 x 6</option>
+        </select>
+      </label>
+      <label class="field">Play
+        <select id="mode" aria-label="Normal or misere play">
+          <option value="normal">Normal — last move wins</option>
+          <option value="misere">Misère — last move loses</option>
+        </select>
+      </label>
+      <button class="btn on" id="orientH" aria-pressed="true">↔ Horizontal</button>
+      <button class="btn" id="orientV" aria-pressed="false">↕ Vertical</button>
+      <button class="btn" id="undoBtn" disabled>Undo</button>
+      <button class="btn ghost" id="newBtn">New board</button>
+      <button class="btn" id="fsBtn">Full screen</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div id="tray" role="group" aria-label="Cram board"></div>
+    <div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle" aria-describedby="overText">
+      <div class="box">
+        <h2 id="overTitle">Player 2 wins</h2>
+        <p id="overText">No legal move left.</p>
+        <div class="row">
+          <button class="btn" id="againBtn">Play again</button>
+          <button class="btn ghost" id="overUndoBtn">Undo that move</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span id="hint"><b>Click two empty squares</b> — the glowing pair is what you will cover. Pick ↔ or ↕ to change direction.</span>
+    <span class="keys"><kbd>U</kbd> undo <kbd>R</kbd> new board <kbd>F</kbd> full screen</span>
+  </footer>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ *
+ * Cram — impartial domino game, two players on one shared board
+ *  - Both players may place either orientation (impartial rules).
+ *  - Row 0 is the top row; column 0 is the left column.
+ *  - A move covers two orthogonally adjacent empty squares.
+ *  - Normal play: the player who makes the last move wins.
+ *    Misère: the player who makes the last move loses.
+ * ------------------------------------------------------------------ */
+
+const stage = document.getElementById('stage');
+const tray = document.getElementById('tray');
+const turnEl = document.getElementById('turn');
+const leftEl = document.getElementById('left');
+const hintEl = document.getElementById('hint');
+const undoBtn = document.getElementById('undoBtn');
+const overEl = document.getElementById('over');
+const overTitle = document.getElementById('overTitle');
+const overText = document.getElementById('overText');
+
+let rows = 4, cols = 4;
+let cells = [];        // cells[r][c] = 0 empty, 1 P1, 2 P2
+let turn = 1;
+let over = false, winner = 0, overReason = '';
+let history = [];
+let orient = 'H';
+let preview = null;    // { r, c, dir, ok }
+let grid = [];         // DOM
+let resetArmedAt = 0;
+
+/* ---------------- state ---------------- */
+
+function emptyBoard(r, c) {
+  const a = [];
+  for (let i = 0; i < r; i++) a.push(new Array(c).fill(0));
+  return a;
+}
+
+function neighborOf(r, c, dir) {
+  if (dir === 'H') return (c + 1 < cols) ? { r, c: c + 1 } : null;
+  return (r + 1 < rows) ? { r: r + 1, c } : null;
+}
+
+// Is (r,c) plus its neighbour in `dir` free?
+function fits(r, c, dir) {
+  if (r < 0 || c < 0 || r >= rows || c >= cols) return false;
+  if (cells[r][c] !== 0) return false;
+  const n = neighborOf(r, c, dir);
+  return !!n && cells[n.r][n.c] === 0;
+}
+
+function anyMove() {
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (cells[r][c] === 0 && (fits(r, c, 'H') || fits(r, c, 'V'))) return true;
+  }
+  return false;
+}
+
+function freeCount() {
+  let n = 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (cells[r][c] === 0) n++;
+  return n;
+}
+
+function newBoard(r, c) {
+  rows = r || rows; cols = c || cols;
+  cells = emptyBoard(rows, cols);
+  turn = 1; over = false; winner = 0; overReason = ''; history = []; preview = null;
+  document.getElementById('size').value = rows + 'x' + cols;
+  buildGrid();
+  render();
+}
+
+/* ---------------- grid ---------------- */
+
+function buildGrid() {
+  tray.innerHTML = '';
+  grid = [];
+  const frag = document.createDocumentFragment();
+  for (let r = 0; r < rows; r++) {
+    grid.push([]);
+    for (let c = 0; c < cols; c++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cell';
+      b.dataset.r = r; b.dataset.c = c;
+      b.setAttribute('aria-label', 'Row ' + (r + 1) + ', column ' + (c + 1));
+      b.addEventListener('mouseenter', () => setPreview(r, c));
+      b.addEventListener('mouseleave', () => { if (preview && preview.r === r && preview.c === c) clearPreview(); });
+      b.addEventListener('click', () => clickCell(r, c));
+      frag.appendChild(b);
+      grid[r][c] = b;
+    }
+  }
+  tray.appendChild(frag);
+  tray.style.setProperty('--rows', rows);
+  tray.style.setProperty('--cols', cols);
+  fit();
+}
+
+function fit() {
+  const cs = getComputedStyle(stage);
+  const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const padv = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+  const availW = stage.clientWidth - pad - 12;
+  const availH = stage.clientHeight - padv - 12;
+  if (availW <= 0 || availH <= 0) return;
+  let gap = 6;
+  const solve = g => Math.floor(Math.min((availW - (cols + 1) * g) / cols, (availH - (rows + 1) * g) / rows));
+  let cell = solve(gap);
+  gap = Math.max(3, Math.min(10, Math.round(cell * 0.09)));
+  cell = solve(gap);
+  cell = Math.max(10, Math.min(cell, 150));
+  tray.style.setProperty('--cell', cell + 'px');
+  tray.style.setProperty('--gap', gap + 'px');
+}
+
+/* ---------------- rendering ---------------- */
+
+function render() {
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const b = grid[r][c], v = cells[r][c];
+    b.className = 'cell' + (v === 1 ? ' p1' : v === 2 ? ' p2' : '');
+    b.setAttribute('aria-label', 'Row ' + (r + 1) + ', column ' + (c + 1) +
+      (v === 1 ? ' player 1' : v === 2 ? ' player 2' : ' empty'));
+  }
+  if (preview && !over) {
+    paintPreview(preview.r, preview.c, preview.dir, preview.ok);
+  }
+  leftEl.textContent = freeCount();
+  undoBtn.disabled = history.length === 0;
+  overEl.classList.toggle('show', over);
+  if (over) {
+    turnEl.textContent = 'Player ' + winner + ' wins';
+    turnEl.className = 'win';
+    overTitle.textContent = 'Player ' + winner + ' wins';
+    overText.textContent = overReason;
+  } else {
+    turnEl.textContent = 'Player ' + turn;
+    turnEl.className = 'p' + turn;
+  }
+}
+
+function paintPreview(r, c, dir, ok) {
+  const n = neighborOf(r, c, dir);
+  if (!n) return;
+  for (const [rr, cc] of [[r, c], [n.r, n.c]]) {
+    if (grid[rr][cc]) grid[rr][cc].classList.add(ok ? 'preview' : 'bad');
+  }
+}
+
+/* ---------------- interaction ---------------- */
+
+function setPreview(r, c) {
+  if (over) return;
+  let dir = orient;
+  // Snap to the other direction when the chosen one cannot fit but the other can.
+  if (!fits(r, c, dir)) {
+    const alt = dir === 'H' ? 'V' : 'H';
+    if (fits(r, c, alt)) dir = alt;
+  }
+  const ok = fits(r, c, dir);
+  if (preview && preview.r === r && preview.c === c && preview.dir === dir) return;
+  preview = { r, c, dir, ok };
+  render();
+}
+
+function clearPreview() { preview = null; render(); }
+
+function clickCell(r, c) {
+  if (over) return;
+  let dir = orient;
+  if (!fits(r, c, dir)) {
+    const alt = dir === 'H' ? 'V' : 'H';
+    if (fits(r, c, alt)) dir = alt;
+  }
+  if (!fits(r, c, dir)) {
+    setHint('<b>That square is not free</b> — a domino needs two empty squares side by side.');
+    return;
+  }
+  place(r, c, dir);
+}
+
+function place(r, c, dir) {
+  const n = neighborOf(r, c, dir);
+  history.push({ cells: cells.map(row => row.slice()), turn });
+  cells[r][c] = turn;
+  cells[n.r][n.c] = turn;
+  preview = null;
+
+  if (!anyMove()) {
+    over = true;
+    const misere = document.getElementById('mode').value === 'misere';
+    winner = misere ? (3 - turn) : turn;
+    overReason = misere
+      ? 'Player ' + turn + ' made the last move, and under misère play the last move loses.'
+      : 'Player ' + turn + ' made the last move. No legal move is left.';
+    render();
+    return;
+  }
+  turn = 3 - turn;
+  render();
+  setHint('<b>Player ' + turn + '</b> to play — click two empty squares.');
+}
+
+function undo() {
+  if (!history.length) return;
+  const prev = history.pop();
+  cells = prev.cells;
+  turn = prev.turn;
+  over = false; winner = 0; overReason = '';
+  preview = null;
+  render();
+}
+
+function inProgress() { return history.length > 0 && !over; }
+function confirmDiscard() {
+  return !inProgress() || confirm('Start a new board? The game in progress will be cleared.');
+}
+function setHint(html) { hintEl.innerHTML = html; }
+
+/* ---------------- controls ---------------- */
+
+document.getElementById('size').addEventListener('change', ev => {
+  const [r, c] = ev.target.value.split('x').map(Number);
+  if (!confirmDiscard()) { ev.target.value = rows + 'x' + cols; return; }
+  newBoard(r, c);
+});
+document.getElementById('mode').addEventListener('change', () => {
+  if (!inProgress()) newBoard(rows, cols);
+  else setHint('<b>Variant changed</b> — press <b>New board</b> to start a fresh game under the new rule.');
+});
+document.getElementById('orientH').addEventListener('click', () => setOrient('H'));
+document.getElementById('orientV').addEventListener('click', () => setOrient('V'));
+function setOrient(d) {
+  orient = d;
+  document.getElementById('orientH').classList.toggle('on', d === 'H');
+  document.getElementById('orientV').classList.toggle('on', d === 'V');
+  document.getElementById('orientH').setAttribute('aria-pressed', String(d === 'H'));
+  document.getElementById('orientV').setAttribute('aria-pressed', String(d === 'V'));
+  if (preview) { const { r, c } = preview; setPreview(r, c); }
+}
+document.getElementById('undoBtn').addEventListener('click', undo);
+document.getElementById('overUndoBtn').addEventListener('click', undo);
+document.getElementById('newBtn').addEventListener('click', () => { if (confirmDiscard()) newBoard(rows, cols); });
+document.getElementById('againBtn').addEventListener('click', () => newBoard(rows, cols));
+
+const fsBtn = document.getElementById('fsBtn');
+if (!document.documentElement.requestFullscreen) fsBtn.hidden = true;
+fsBtn.addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    const req = document.documentElement.requestFullscreen();
+    if (req && req.catch) req.catch(() => { fsBtn.textContent = 'Full screen blocked'; });
+  } else if (document.exitFullscreen) document.exitFullscreen();
+});
+
+let resizeRaf = 0;
+function scheduleFit() { if (resizeRaf) return; resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; fit(); }); }
+window.addEventListener('resize', scheduleFit);
+if (window.ResizeObserver) new ResizeObserver(scheduleFit).observe(stage);
+document.addEventListener('fullscreenchange', () => {
+  fsBtn.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+  scheduleFit();
+});
+
+document.addEventListener('keydown', ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+  if (ev.target && /input|select|textarea/i.test(ev.target.tagName)) return;
+  if (ev.key === 'u' || ev.key === 'U') undo();
+  if (ev.key === 'r' || ev.key === 'R') {
+    if (inProgress()) {
+      if (Date.now() - resetArmedAt < 3000) { resetArmedAt = 0; newBoard(rows, cols); }
+      else { resetArmedAt = Date.now(); setHint('Press <b>R</b> again within 3 seconds to clear the game in progress.'); }
+    } else newBoard(rows, cols);
+  }
+  if (ev.key === 'f' || ev.key === 'F') fsBtn.click();
+  if (ev.key === 'Escape') { resetArmedAt = 0; preview = null; render(); }
+});
+
+newBoard(4, 4);
+</script>
+</body>
+</html>

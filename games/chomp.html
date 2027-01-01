@@ -202,10 +202,20 @@
 <body>
 <div id="app">
   <header>
-    <div class="title">Chomp<span>Eat a cookie — everything above and to the right goes too</span></div>
+    <div class="title">Chomp<span>Eat a cookie — everything below and to the right goes too</span></div>
     <div id="turn" class="p1" role="status" aria-live="polite">Player 1</div>
     <div class="count"><div class="k">Cookies left</div><div class="v" id="left">20</div></div>
     <div class="actions">
+      <label class="field">Size
+        <select id="preset" aria-label="Board size presets">
+          <option value="2x2">2 x 2</option>
+          <option value="2x3">2 x 3</option>
+          <option value="3x3">3 x 3</option>
+          <option value="3x4">3 x 4</option>
+          <option value="4x4">4 x 4</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
       <label class="field">Rows
         <select id="rows" aria-label="Number of rows">
           <option value="2">2</option>
@@ -246,7 +256,7 @@
   </main>
 
   <footer>
-    <span id="hint"><b>Click a cookie</b> to eat it and every cookie above and to the right. Do not eat the poison.</span>
+    <span id="hint"><b>Click a cookie</b> to eat it and every cookie below and to the right. Do not eat the poison.</span>
     <span class="keys"><kbd>U</kbd> undo <kbd>R</kbd> new board <kbd>F</kbd> full screen <kbd>Esc</kbd> clear preview</span>
   </footer>
 </div>
@@ -259,13 +269,13 @@
  *  - Rows are counted from the bottom: row 0 is the bottom row, so the
  *    poison cookie sits at the bottom-left corner (row 0, column 0).
  *  - Eating the cookie at (r, c) removes every live cookie at (r' >= r,
- *    c' >= c) — the cookie itself plus everything above and to the right.
+ *    c' >= c) — the cookie itself plus everything below and to the right.
  *  - The poison cookie ends the game: whoever eats it loses.
  *  - Mouse: hover previews the cookies that will be eaten, click commits.
  *    Touch: first tap previews, second tap on the same cookie commits.
  * ------------------------------------------------------------------ */
 
-const ROWS_DEFAULT = 4, COLS_DEFAULT = 5;
+const ROWS_DEFAULT = 3, COLS_DEFAULT = 3;
 
 const stage = document.getElementById('stage');
 const tray = document.getElementById('tray');
@@ -313,10 +323,11 @@ function newBoard(r, c) {
   history = [];
   document.getElementById('rows').value = String(rows);
   document.getElementById('cols').value = String(cols);
+  syncPreset();
   buildGrid();
   tray.focus({ preventScroll: true });
   render();
-  setHint('<b>Click a cookie</b> to eat it and every cookie above and to the right. Do not eat the poison.');
+  setHint('<b>Click a cookie</b> to eat it and every cookie below and to the right. Do not eat the poison.');
 }
 
 function setHint(html) { hintEl.innerHTML = html; }
@@ -330,8 +341,8 @@ function buildGrid() {
   cells = [];
   for (let r = 0; r < rows; r++) cells.push([]);
 
-  // Draw top row first; row 0 is the bottom.
-  for (let r = rows - 1; r >= 0; r--) {
+  // Row 0 is the top row (poison corner); draw it first.
+  for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -360,7 +371,7 @@ function buildGrid() {
 }
 
 function focusFirstLive() {
-  for (let r = rows - 1; r >= 0; r--) {
+  for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (alive[r][c]) { cells[r][c].focus({ preventScroll: true }); return; }
     }
@@ -463,10 +474,10 @@ function updateHint() {
     const poison = preview.r === 0 && preview.c === 0;
     setHint(poison
       ? '<b style="color:#fca5a5">That is the poison cookie</b> — taking it loses the game.'
-      : 'That would eat <b>' + n + '</b> cookie' + (n === 1 ? '' : 's') + ' above and to the right.' +
+      : 'That would eat <b>' + n + '</b> cookie' + (n === 1 ? '' : 's') + ' below and to the right.' +
         (gestureType === 'mouse' ? ' Click to take them.' : ' Tap the same cookie again to take them.'));
   } else {
-    setHint('<b>Click a cookie</b> to eat it and every cookie above and to the right. Do not eat the poison.');
+    setHint('<b>Click a cookie</b> to eat it and every cookie below and to the right. Do not eat the poison.');
   }
 }
 
@@ -585,6 +596,18 @@ function inProgress() { return history.length > 0 && !over; }
 function confirmDiscard() {
   return !inProgress() || confirm('Start a new board? The game in progress will be cleared.');
 }
+function syncPreset() {
+  const p = document.getElementById('preset');
+  const key = rows + 'x' + cols;
+  const match = Array.prototype.some.call(p.options, o => o.value === key);
+  p.value = match ? key : 'custom';
+}
+document.getElementById('preset').addEventListener('change', ev => {
+  const [r, c] = ev.target.value.split('x').map(Number);
+  if (!r || !c) return;
+  if (!confirmDiscard()) { ev.target.value = rows + 'x' + cols; return; }
+  newBoard(r, c);
+});
 document.getElementById('rows').addEventListener('change', ev => {
   if (!confirmDiscard()) { ev.target.value = String(rows); return; }
   newBoard(parseInt(ev.target.value, 10), cols);
