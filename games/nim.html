@@ -48,8 +48,8 @@
   .hidden { display: none !important; }
 
   main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 10px; padding: 12px; }
-  #heaps { display: flex; gap: 34px; align-items: flex-end; justify-content: center; }
+    align-items: center; justify-content: flex-start; gap: 10px; padding: 12px; overflow: auto; }
+  #heaps { display: flex; gap: 34px; align-items: flex-end; justify-content: center; margin: auto 0; }
   .heap { display: flex; flex-direction: column; align-items: center; }
   .stack { display: flex; flex-direction: column-reverse; gap: var(--gap); align-items: center; }
   .heap .label { font-size: .78rem; color: var(--dim); letter-spacing: .08em; text-transform: uppercase;
@@ -160,6 +160,8 @@ let over = false, winner = 0, overReason = '';
 let history = [];
 let showNumbers = false;
 let resetArmedAt = 0;
+let lastPointer = 'mouse';
+let touchArmed = null;   // first tap on a touch screen: { idx, count }
 
 function total() { return heaps.reduce((a, b) => a + b, 0); }
 function xorAll() { return heaps.reduce((a, b) => a ^ b, 0); }
@@ -172,6 +174,11 @@ function newBoard(list) {
     const inp = document.getElementById('h' + i);
     inp.classList.toggle('hidden', i >= heaps.length);
     if (i < heaps.length) inp.value = String(heaps[i]);
+  }
+  if (total() === 0) {
+    // nothing to take: the player to move has no move
+    over = true; winner = 2;
+    overReason = 'There are no tokens to take, so Player 1 has no move. Player 2 wins.';
   }
   render();
 }
@@ -194,9 +201,23 @@ function buildHeaps() {
       b.type = 'button';
       b.className = 'token';
       b.setAttribute('aria-label', 'Heap ' + (idx + 1) + ': take this token and the ' + (n - 1 - k) + ' above it');
-      b.addEventListener('click', () => take(idx, n - k));
-      b.addEventListener('mouseenter', () => preview(idx, n - k, true));
-      b.addEventListener('mouseleave', () => preview(idx, n - k, false));
+      b.addEventListener('click', (ev) => {
+        if (ev.detail === 0) { take(idx, n - k); return; }   // keyboard activation
+        if (lastPointer === 'touch') return;                  // handled by pointerup
+        take(idx, n - k);
+      });
+      b.addEventListener('mouseenter', () => { if (lastPointer !== 'touch') preview(idx, n - k, true); });
+      b.addEventListener('mouseleave', () => { if (lastPointer !== 'touch') preview(idx, n - k, false); });
+      b.addEventListener('pointerdown', (ev) => { lastPointer = ev.pointerType; });
+      b.addEventListener('pointerup', (ev) => {
+        if (ev.pointerType === 'mouse') return;
+        lastPointer = 'touch';
+        if (touchArmed && touchArmed.idx === idx && touchArmed.count === n - k) {
+          touchArmed = null; preview(idx, n - k, false); take(idx, n - k);
+        } else {
+          touchArmed = { idx, count: n - k }; preview(idx, n - k, true);
+        }
+      });
       stack.appendChild(b);
     }
     const lab = document.createElement('div');
@@ -227,7 +248,7 @@ function preview(idx, count, on) {
 function fit() {
   const availH = Math.max(120, stage.clientHeight - 110);
   const maxN = Math.max(1, ...heaps);
-  const h = Math.max(16, Math.min(64, Math.floor((availH - (maxN - 1) * 6) / maxN)));
+  const h = Math.max(10, Math.min(64, Math.floor((availH - (maxN - 1) * 6) / maxN)));
   document.documentElement.style.setProperty('--th', h + 'px');
 }
 
@@ -245,6 +266,7 @@ function take(idx, count) {
     return;
   }
   turn = 3 - turn;
+  touchArmed = null;
   render();
 }
 
@@ -297,7 +319,10 @@ function readSizes() {
 }
 
 document.getElementById('heapCount').addEventListener('change', () => {
-  if (!confirmDiscard()) { document.getElementById('heapCount').value = String(heaps.length); return; }
+  if (!confirmDiscard()) {
+    document.getElementById('heapCount').value = String(heaps.length);
+    return;
+  }
   const n = parseInt(document.getElementById('heapCount').value, 10);
   for (let i = 0; i < 3; i++) {
     const inp = document.getElementById('h' + i);
@@ -308,7 +333,10 @@ document.getElementById('heapCount').addEventListener('change', () => {
 });
 for (let i = 0; i < 3; i++) {
   document.getElementById('h' + i).addEventListener('change', () => {
-    if (!confirmDiscard()) { render(); return; }
+    if (!confirmDiscard()) {
+      for (let k = 0; k < heaps.length; k++) document.getElementById('h' + k).value = String(heaps[k]);
+      render(); return;
+    }
     newBoard(readSizes());
   });
 }

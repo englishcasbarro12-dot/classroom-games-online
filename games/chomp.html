@@ -266,8 +266,8 @@
  * Chomp — responsive classroom board
  *  - Board is on screen immediately; cells are square and sized to the
  *    window, so it fits a Zoom tile, a tablet, or a projector.
- *  - Rows are counted from the bottom: row 0 is the bottom row, so the
- *    poison cookie sits at the bottom-left corner (row 0, column 0).
+ *  - Row 0 is the top row and column 0 is the left column, so the poison
+ *    cookie sits at the top-left corner (row 0, column 0), as in the deck.
  *  - Eating the cookie at (r, c) removes every live cookie at (r' >= r,
  *    c' >= c) — the cookie itself plus everything below and to the right.
  *  - The poison cookie ends the game: whoever eats it loses.
@@ -568,14 +568,14 @@ tray.addEventListener('pointerdown', ev => {
   gestureType = ev.pointerType || 'mouse';
   dragGesture = true;
 }, true);
-['pointerup', 'pointercancel'].forEach(t => tray.addEventListener(t, () => { dragGesture = false; }, true));
+['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, () => { dragGesture = false; }, true));
 
 // Arrow keys move between live cookies
 tray.addEventListener('keydown', ev => {
   const cell = ev.target.closest ? ev.target.closest('.cell') : null;
   if (!cell) return;
   const r = parseInt(cell.dataset.r, 10), c = parseInt(cell.dataset.c, 10);
-  const dr = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0, ArrowRight: 0 }[ev.key];
+  const dr = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: 0, ArrowRight: 0 }[ev.key];
   if (dr === undefined) return;
   const dc = ev.key === 'ArrowLeft' ? -1 : ev.key === 'ArrowRight' ? 1 : 0;
   ev.preventDefault();
@@ -605,7 +605,7 @@ function syncPreset() {
 document.getElementById('preset').addEventListener('change', ev => {
   const [r, c] = ev.target.value.split('x').map(Number);
   if (!r || !c) return;
-  if (!confirmDiscard()) { ev.target.value = rows + 'x' + cols; return; }
+  if (!confirmDiscard()) { syncPreset(); return; }
   newBoard(r, c);
 });
 document.getElementById('rows').addEventListener('change', ev => {

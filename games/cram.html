@@ -123,7 +123,7 @@
   </main>
 
   <footer>
-    <span id="hint"><b>Click two empty squares</b> — the glowing pair is what you will cover. Pick ↔ or ↕ to change direction.</span>
+    <span id="hint"><b>Click one empty square</b> — the glowing pair is the domino you will place. Pick ↔ or ↕ to change direction.</span>
     <span class="keys"><kbd>U</kbd> undo <kbd>R</kbd> new board <kbd>F</kbd> full screen</span>
   </footer>
 </div>
@@ -154,9 +154,12 @@ let turn = 1;
 let over = false, winner = 0, overReason = '';
 let history = [];
 let orient = 'H';
+let gameMisere = false;  // the rule this game started under
+let touchArmed = null;   // { r, c } first tap on a touch screen
 let preview = null;    // { r, c, dir, ok }
 let grid = [];         // DOM
 let resetArmedAt = 0;
+let lastPointer = 'mouse';
 
 /* ---------------- state ---------------- */
 
@@ -195,7 +198,8 @@ function freeCount() {
 function newBoard(r, c) {
   rows = r || rows; cols = c || cols;
   cells = emptyBoard(rows, cols);
-  turn = 1; over = false; winner = 0; overReason = ''; history = []; preview = null;
+  turn = 1; over = false; winner = 0; overReason = ''; history = []; preview = null; touchArmed = null;
+  gameMisere = document.getElementById('mode').value === 'misere';
   document.getElementById('size').value = rows + 'x' + cols;
   buildGrid();
   render();
@@ -215,9 +219,20 @@ function buildGrid() {
       b.className = 'cell';
       b.dataset.r = r; b.dataset.c = c;
       b.setAttribute('aria-label', 'Row ' + (r + 1) + ', column ' + (c + 1));
-      b.addEventListener('mouseenter', () => setPreview(r, c));
-      b.addEventListener('mouseleave', () => { if (preview && preview.r === r && preview.c === c) clearPreview(); });
-      b.addEventListener('click', () => clickCell(r, c));
+      b.addEventListener('mouseenter', (ev) => { if (lastPointer !== 'touch') setPreview(r, c); });
+      b.addEventListener('mouseleave', () => { if (lastPointer !== 'touch' && preview && preview.r === r && preview.c === c) clearPreview(); });
+      b.addEventListener('pointerdown', (ev) => { lastPointer = ev.pointerType; });
+      b.addEventListener('pointerup', (ev) => {
+        if (ev.pointerType === 'mouse') return;
+        lastPointer = 'touch';
+        if (touchArmed && touchArmed.r === r && touchArmed.c === c) { touchArmed = null; clickCell(r, c); }
+        else { touchArmed = { r, c }; setPreview(r, c); }
+      });
+      b.addEventListener('click', (ev) => {
+        if (ev.detail === 0) { clickCell(r, c); return; }   // keyboard activation
+        if (lastPointer === 'touch') return;                 // handled by pointerup
+        clickCell(r, c);
+      });
       frag.appendChild(b);
       grid[r][c] = b;
     }
@@ -290,7 +305,8 @@ function setPreview(r, c) {
     if (fits(r, c, alt)) dir = alt;
   }
   const ok = fits(r, c, dir);
-  if (preview && preview.r === r && preview.c === c && preview.dir === dir) return;
+  if (dir !== orient) syncOrient(dir);   // show the direction that will really be placed
+  if (preview && preview.r === r && preview.c === c && preview.dir === dir && preview.ok === ok) return;
   preview = { r, c, dir, ok };
   render();
 }
@@ -305,9 +321,10 @@ function clickCell(r, c) {
     if (fits(r, c, alt)) dir = alt;
   }
   if (!fits(r, c, dir)) {
-    setHint('<b>That square is not free</b> — a domino needs two empty squares side by side.');
+    setHint('<b>No room here</b> — a domino needs two empty squares side by side.');
     return;
   }
+  if (dir !== orient) syncOrient(dir);
   place(r, c, dir);
 }
 
@@ -320,17 +337,18 @@ function place(r, c, dir) {
 
   if (!anyMove()) {
     over = true;
-    const misere = document.getElementById('mode').value === 'misere';
+    const misere = gameMisere;
     winner = misere ? (3 - turn) : turn;
     overReason = misere
       ? 'Player ' + turn + ' made the last move, and under misère play the last move loses.'
       : 'Player ' + turn + ' made the last move. No legal move is left.';
+    setHint('<b>Game over</b> — Player ' + winner + ' wins.');
     render();
     return;
   }
   turn = 3 - turn;
   render();
-  setHint('<b>Player ' + turn + '</b> to play — click two empty squares.');
+  setHint('<b>Player ' + turn + '</b> to play — click one empty square.');
 }
 
 function undo() {
@@ -357,17 +375,20 @@ document.getElementById('size').addEventListener('change', ev => {
   newBoard(r, c);
 });
 document.getElementById('mode').addEventListener('change', () => {
-  if (!inProgress()) newBoard(rows, cols);
+  if (history.length === 0) newBoard(rows, cols);
   else setHint('<b>Variant changed</b> — press <b>New board</b> to start a fresh game under the new rule.');
 });
 document.getElementById('orientH').addEventListener('click', () => setOrient('H'));
 document.getElementById('orientV').addEventListener('click', () => setOrient('V'));
-function setOrient(d) {
+function syncOrient(d) {
   orient = d;
   document.getElementById('orientH').classList.toggle('on', d === 'H');
   document.getElementById('orientV').classList.toggle('on', d === 'V');
   document.getElementById('orientH').setAttribute('aria-pressed', String(d === 'H'));
   document.getElementById('orientV').setAttribute('aria-pressed', String(d === 'V'));
+}
+function setOrient(d) {
+  syncOrient(d);
   if (preview) { const { r, c } = preview; setPreview(r, c); }
 }
 document.getElementById('undoBtn').addEventListener('click', undo);
