@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chomp + Cram — Classroom Game</title>
+<style>
+  :root {
+    --bg: #120c08;
+    --panel: #1c130c;
+    --ink: #f6ede1;
+    --dim: #c9b6a1;
+    --p1: #34d399;
+    --p2: #c084fc;
+    --line: #3b2a1e;
+    --cookie: #b77947;
+    --cookie2: #8a5530;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px;
+    background: var(--panel); border-bottom: 1px solid var(--line); }
+  .title { font-size: 1.15rem; font-weight: 800; line-height: 1.05; }
+  .title span { display: block; font-size: .74rem; font-weight: 500; color: var(--dim); }
+  #turn { font-weight: 800; font-size: 1.2rem; padding: 4px 14px; border-radius: 999px;
+    background: #241811; border: 2px solid var(--line); white-space: nowrap; }
+  #turn.p1 { color: var(--p1); border-color: rgba(52,211,153,.6); }
+  #turn.p2 { color: var(--p2); border-color: rgba(192,132,252,.6); }
+  #turn.win { color: #fff; background: #14532d; border-color: var(--p1); }
+  .score { font-size: .78rem; color: var(--dim); white-space: nowrap; }
+  .score b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-left: auto; }
+  .btn { background: #2a1d14; color: var(--ink); border: 1px solid #4a3526; border-radius: 8px;
+    padding: 6px 11px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+  .btn:hover:not(:disabled) { background: #3a2818; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.ghost { background: transparent; }
+  .btn.on { background: #14532d; border-color: var(--p1); color: #d1fae5; }
+  .btn.preset { background: #241811; }
+
+  main { flex: 1; position: relative; min-height: 0; display: flex; gap: 12px; padding: 10px 14px; align-items: stretch; }
+  .panel { flex: 1 1 0; min-width: 0; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 8px 10px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    overflow: hidden; }
+  .panel.active { border-color: #6b4a30; }
+  .panel h2 { margin: 0; font-size: 1rem; font-weight: 800; display: flex; align-items: baseline; gap: 8px; }
+  .panel h2 small { font-weight: 500; font-size: .72rem; color: var(--dim); }
+  .boardbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+    font-size: .72rem; color: var(--dim); }
+  .boardbar select { background: #241811; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 5px; font-size: .75rem; font-weight: 700; }
+  .boardbar .k { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 800; }
+
+  .tray { display: grid; gap: 4px; padding: 5px; background: #241811; border: 2px solid var(--line);
+    border-radius: 10px; max-width: 100%; }
+  .tray .cell { aspect-ratio: 1; min-width: 0; border-radius: 5px; border: 1px solid #4a3526; padding: 0;
+    background: #1a1209; cursor: pointer; display: grid; place-items: center; }
+  .tray .cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+  /* Chomp */
+  #chompTray .cell { background: linear-gradient(160deg, var(--cookie), var(--cookie2)); border-color: #6a4123; }
+  #chompTray .cell.hot { background: linear-gradient(160deg, #e0a56c, #b97338); }
+  #chompTray .cell.eaten { background: #1a1209; border-color: #241811; cursor: default; }
+  #chompTray .cell.eaten svg { display: none; }
+  #chompTray .cell.poison { background: linear-gradient(160deg, #f0d7c0, #c9a184); }
+  #chompTray .cell.poison.hot { background: linear-gradient(160deg, #fca5a5, #b91c1c); }
+  #chompTray .cell svg { width: 62%; height: 62%; display: block; }
+  /* Cram */
+  #cramTray .cell.preview { background: rgba(52,211,153,.32); border-color: var(--p1); }
+  #cramTray .cell.previewV { background: rgba(52,211,153,.32); border-color: var(--p1); }
+  #cramTray .cell.p1 { background: linear-gradient(160deg, #34d399, #059669); border-color: #6ee7b7; cursor: default; }
+  #cramTray .cell.p2 { background: linear-gradient(160deg, #c084fc, #7e22ce); border-color: #d8b4fe; cursor: default; }
+
+  .status { font-size: .74rem; color: var(--dim); min-height: 1.1em; text-align: center; }
+
+  footer { padding: 5px 14px; background: var(--panel); border-top: 1px solid var(--line);
+    font-size: .8rem; color: var(--dim); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  footer .keys { margin-left: auto; white-space: nowrap; }
+  kbd { background: #2a1d14; border: 1px solid #4a3526; border-radius: 4px; padding: 1px 5px;
+    font-family: inherit; font-size: .72rem; color: var(--ink); }
+
+  #over { position: absolute; inset: 0; display: none; place-items: center; background: rgba(10,6,4,.72); z-index: 5; }
+  #over.show { display: grid; }
+  #over .box { background: var(--panel); border: 1px solid #6b4a30; border-radius: 14px; padding: 18px 26px;
+    text-align: center; max-width: 90%; }
+  #over h2 { margin: 0 0 6px; font-size: 1.5rem; }
+  #over p { margin: 0 0 12px; color: var(--dim); }
+
+  @media (max-width: 760px) {
+    main { flex-direction: column; overflow-y: auto; }
+    .panel { flex: 0 0 auto; overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">Chomp + Cram<span>Two boards, one game: move on either board</span></div>
+    <div id="turn" class="p1" role="status" aria-live="polite">Player 1</div>
+    <div class="score">moves <b id="moveCount">0</b></div>
+    <div class="actions">
+      <button class="btn preset" id="pair1" title="Matches Activity 2 on the worksheet">Chomp 3 x 3 + Cram 2 x 2</button>
+      <button class="btn preset" id="pair2" title="Matches Activity 7 on the worksheet">Chomp 2 x 2 + Cram 2 x 3</button>
+      <button class="btn" id="undoBtn" disabled>Undo</button>
+      <button class="btn ghost" id="newBtn">New game</button>
+      <button class="btn" id="fsBtn">Full screen</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <section class="panel" id="chompPanel">
+      <h2>Chomp <small>eat one cookie and everything below &amp; right</small></h2>
+      <div class="boardbar">
+        <label>Rows <select id="chompRows" aria-label="Chomp rows"></select></label>
+        <label>Cols <select id="chompCols" aria-label="Chomp columns"></select></label>
+        <span>cookies left <span class="k" id="chompLeft">9</span></span>
+      </div>
+      <div class="tray" id="chompTray" role="group" aria-label="Chomp board"></div>
+      <div class="status" id="chompStatus"></div>
+    </section>
+
+    <section class="panel" id="cramPanel">
+      <h2>Cram <small>cover two squares with one domino</small></h2>
+      <div class="boardbar">
+        <label>Rows <select id="cramRows" aria-label="Cram rows"></select></label>
+        <label>Cols <select id="cramCols" aria-label="Cram columns"></select></label>
+        <button class="btn on" id="orientH" aria-pressed="true" title="Horizontal domino">&#8596; H</button>
+        <button class="btn" id="orientV" aria-pressed="false" title="Vertical domino">&#8597; V</button>
+        <span>squares left <span class="k" id="cramLeft">4</span></span>
+      </div>
+      <div class="tray" id="cramTray" role="group" aria-label="Cram board"></div>
+      <div class="status" id="cramStatus"></div>
+    </section>
+
+    <div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle" aria-describedby="overText">
+      <div class="box">
+        <h2 id="overTitle">Player 1 wins</h2>
+        <p id="overText"></p>
+        <button class="btn" id="againBtn">Play again</button>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span id="hint"><b>Move on either board.</b> Chomp: click a cookie. Cram: click an empty square to place the domino. The poison cookie loses at once.</span>
+    <span class="keys"><kbd>U</kbd> undo <kbd>N</kbd> new game <kbd>F</kbd> full screen</span>
+  </footer>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ *
+ * Chomp + Cram, one page, one shared turn.
+ *
+ *  - Chomp board: rows x cols, poison cookie at the TOP-LEFT corner
+ *    (matches the Unit 2 worksheet). A click eats that cookie and every
+ *    cookie below and to the right. Eating the poison loses at once.
+ *  - Cram board: rows x cols. A click places one domino (two squares,
+ *    horizontal or vertical with the H / V toggle). It must fit on two
+ *    free squares. No overlaps. Last domino placed is the last move.
+ *  - Sum play: a move is made on either board, then the turn passes.
+ *    When Chomp has only the poison left and Cram has no free pair, the
+ *    player to move has no safe move and loses.
+ *  - Undo takes back the last move, whichever board it was on.
+ * ------------------------------------------------------------------ */
+const skull = '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+  '<path d="M50 10c-19 0-32 13-32 31 0 11 5 17 11 22v11c0 6 4 9 9 9h3v-9h6v9h6v-9h6v9h3c5 0 9-3 9-9V63c6-5 11-11 11-22 0-18-13-31-32-31z" fill="#fff8f0"/>' +
+  '<circle cx="38" cy="45" r="9" fill="#5a1010"/><circle cx="62" cy="45" r="9" fill="#5a1010"/>' +
+  '<path d="M50 55l-6 9h12z" fill="#5a1010"/>' +
+  '<line x1="44" y1="76" x2="44" y2="84" stroke="#5a1010" stroke-width="3"/>' +
+  '<line x1="50" y1="76" x2="50" y2="84" stroke="#5a1010" stroke-width="3"/>' +
+  '<line x1="56" y1="76" x2="56" y2="84" stroke="#5a1010" stroke-width="3"/></svg>';
+
+const el = id => document.getElementById(id);
+const chompTray = el('chompTray'), cramTray = el('cramTray');
+
+const CH = { rows: 3, cols: 3, alive: [], cells: [], hot: null };
+const CR = { rows: 2, cols: 2, cells: [], grid: [], preview: null };
+let turn = 1, over = false, winner = 0, overWhy = '', history = [], moves = 0, orient = 'H';
+
+function fillSelect(sel, max) {
+  sel.innerHTML = '';
+  for (let i = 1; i <= max; i++) {
+    const o = document.createElement('option');
+    o.value = String(i); o.textContent = String(i);
+    sel.appendChild(o);
+  }
+}
+
+/* ---------------- snapshots ---------------- */
+
+function snapshot() {
+  history.push(JSON.stringify({
+    ch: { rows: CH.rows, cols: CH.cols, alive: CH.alive },
+    cr: { rows: CR.rows, cols: CR.cols, cells: CR.cells },
+    turn, over, winner, overWhy, moves, orient
+  }));
+}
+
+function undo() {
+  if (!history.length) return;
+  const s = JSON.parse(history.pop());
+  CH.rows = s.ch.rows; CH.cols = s.ch.cols; CH.alive = s.ch.alive;
+  CR.rows = s.cr.rows; CR.cols = s.cr.cols; CR.cells = s.cr.cells;
+  turn = s.turn; over = s.over; winner = s.winner; overWhy = s.overWhy; moves = s.moves;
+  orient = s.orient || orient;
+  CH.hot = null; CR.preview = null;
+  buildChomp(); buildCram(); syncOrient(); renderAll();
+}
+
+/* ---------------- Chomp ---------------- */
+
+function chompNew(r, c) {
+  CH.rows = r; CH.cols = c;
+  CH.alive = [];
+  for (let i = 0; i < r; i++) {
+    const row = [];
+    for (let j = 0; j < c; j++) row.push(true);
+    CH.alive.push(row);
+  }
+  CH.hot = null;
+  el('chompRows').value = String(r);
+  el('chompCols').value = String(c);
+  buildChomp();
+}
+
+function buildChomp() {
+  chompTray.innerHTML = '';
+  chompTray.style.gridTemplateColumns = 'repeat(' + CH.cols + ', 1fr)';
+  chompTray.style.width = 'min(100%, calc(44vh * ' + CH.cols + ' / ' + CH.rows + '))';
+  CH.cells = [];
+  for (let r = 0; r < CH.rows; r++) {
+    const row = [];
+    for (let c = 0; c < CH.cols; c++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cell';
+      b.dataset.r = r; b.dataset.c = c;
+      const poison = (r === 0 && c === 0);
+      b.setAttribute('aria-label', poison ? 'Poison cookie' : 'Chomp row ' + (r + 1) + ', column ' + (c + 1));
+      if (poison) b.innerHTML = skull;
+      b.addEventListener('click', () => chompPick(r, c));
+      b.addEventListener('mouseenter', () => { if (!over && CH.alive[r][c]) { CH.hot = { r, c }; paintChomp(); } });
+      b.addEventListener('mouseleave', () => { if (CH.hot && CH.hot.r === r && CH.hot.c === c) { CH.hot = null; paintChomp(); } });
+      chompTray.appendChild(b);
+      row.push(b);
+    }
+    CH.cells.push(row);
+  }
+}
+
+function chompLive() {
+  let n = 0;
+  for (let r = 0; r < CH.rows; r++) for (let c = 0; c < CH.cols; c++) if (CH.alive[r][c]) n++;
+  return n;
+}
+
+// A safe Chomp move exists while some cookie other than the poison is alive.
+function chompHasMove() {
+  for (let r = 0; r < CH.rows; r++) for (let c = 0; c < CH.cols; c++) {
+    if ((r || c) && CH.alive[r][c]) return true;
+  }
+  return false;
+}
+
+function paintChomp() {
+  const hotOn = CH.hot && !over;
+  for (let r = 0; r < CH.rows; r++) for (let c = 0; c < CH.cols; c++) {
+    const b = CH.cells[r][c];
+    const on = CH.alive[r][c];
+    b.classList.toggle('eaten', !on);
+    b.classList.toggle('poison', r === 0 && c === 0 && on);
+    if (r === 0 && c === 0) {
+      // the skull stays in the DOM (replacing it mid-click would swallow the
+      // click); CSS hides it once the poison has been eaten
+      b.setAttribute('aria-label', on ? 'Poison cookie' : 'Chomp row 1, column 1 (eaten)');
+    }
+    b.classList.toggle('hot', !!(on && hotOn && r >= CH.hot.r && c >= CH.hot.c));
+    b.disabled = !on || over;
+    b.tabIndex = (on && !over) ? 0 : -1;
+  }
+  el('chompLeft').textContent = chompLive();
+}
+
+function chompPick(r, c) {
+  if (over || !CH.alive[r][c]) return;
+  snapshot();
+  for (let i = r; i < CH.rows; i++) for (let j = c; j < CH.cols; j++) CH.alive[i][j] = false;
+  CH.hot = null;
+  moves++;
+  if (r === 0 && c === 0) {
+    over = true;
+    winner = turn === 1 ? 2 : 1;
+    overWhy = 'Player ' + turn + ' ate the poison cookie.';
+  } else {
+    turn = turn === 1 ? 2 : 1;
+    checkEnd();
+  }
+  renderAll();
+  focusBoard('chomp');
+}
+
+function focusBoard(which) {
+  if (over) { el('againBtn').focus({ preventScroll: true }); return; }
+  const list = which === 'chomp'
+    ? [].concat(...CH.cells)
+    : [].concat(...CR.grid);
+  const b = list.find(x => !x.disabled);
+  if (b) b.focus({ preventScroll: true });
+}
+
+/* ---------------- Cram ---------------- */
+
+function cramNew(r, c) {
+  CR.rows = r; CR.cols = c;
+  CR.cells = [];
+  for (let i = 0; i < r; i++) {
+    const row = [];
+    for (let j = 0; j < c; j++) row.push(0);
+    CR.cells.push(row);
+  }
+  CR.preview = null;
+  el('cramRows').value = String(r);
+  el('cramCols').value = String(c);
+  buildCram();
+}
+
+function buildCram() {
+  cramTray.innerHTML = '';
+  cramTray.style.gridTemplateColumns = 'repeat(' + CR.cols + ', 1fr)';
+  cramTray.style.width = 'min(100%, calc(44vh * ' + CR.cols + ' / ' + CR.rows + '))';
+  CR.grid = [];
+  for (let r = 0; r < CR.rows; r++) {
+    const row = [];
+    for (let c = 0; c < CR.cols; c++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cell';
+      b.dataset.r = r; b.dataset.c = c;
+      b.setAttribute('aria-label', 'Cram row ' + (r + 1) + ', column ' + (c + 1));
+      b.addEventListener('click', () => cramClick(r, c));
+      b.addEventListener('mouseenter', () => { if (!over && CR.cells[r][c] === 0) { CR.preview = { r, c }; paintCram(); } });
+      b.addEventListener('mouseleave', () => { if (CR.preview && CR.preview.r === r && CR.preview.c === c) { CR.preview = null; paintCram(); } });
+      cramTray.appendChild(b);
+      row.push(b);
+    }
+    CR.grid.push(row);
+  }
+}
+
+function cramPair(r, c, dir) {
+  if (r < 0 || c < 0 || r >= CR.rows || c >= CR.cols) return null;
+  const n = dir === 'H' ? { r, c: c + 1 } : { r: r + 1, c };
+  if (n.r >= CR.rows || n.c >= CR.cols) return null;
+  return [ { r, c }, n ];
+}
+
+function cramFits(r, c, dir) {
+  const pair = cramPair(r, c, dir);
+  if (!pair) return false;
+  return pair.every(p => CR.cells[p.r][p.c] === 0);
+}
+
+function cramAnyMove() {
+  for (let r = 0; r < CR.rows; r++) for (let c = 0; c < CR.cols; c++) {
+    if (CR.cells[r][c] === 0 && (cramFits(r, c, 'H') || cramFits(r, c, 'V'))) return true;
+  }
+  return false;
+}
+
+function cramFree() {
+  let n = 0;
+  for (let r = 0; r < CR.rows; r++) for (let c = 0; c < CR.cols; c++) if (CR.cells[r][c] === 0) n++;
+  return n;
+}
+
+function cramDirFor(r, c) {
+  if (cramFits(r, c, orient)) return orient;
+  const other = orient === 'H' ? 'V' : 'H';
+  return cramFits(r, c, other) ? other : null;
+}
+
+function paintCram() {
+  const pvDir = CR.preview && !over ? cramDirFor(CR.preview.r, CR.preview.c) : null;
+  const pv = pvDir ? cramPair(CR.preview.r, CR.preview.c, pvDir) : null;
+  const pvOk = !!(pv && pv.every(p => CR.cells[p.r][p.c] === 0));
+  const inPv = (r, c) => pvOk && pv.some(p => p.r === r && p.c === c);
+  for (let r = 0; r < CR.rows; r++) for (let c = 0; c < CR.cols; c++) {
+    const b = CR.grid[r][c];
+    const v = CR.cells[r][c];
+    b.classList.toggle('p1', v === 1);
+    b.classList.toggle('p2', v === 2);
+    b.classList.toggle('preview', inPv(r, c));
+    b.disabled = over || v !== 0;
+    b.tabIndex = (v === 0 && !over) ? 0 : -1;
+  }
+  el('cramLeft').textContent = cramFree();
+}
+
+function cramClick(r, c) {
+  if (over || CR.cells[r][c] !== 0) return;
+  // Pick the direction first (falling back to the other one on an edge). The
+  // snapshot is taken BEFORE any flip, so Undo restores the direction the
+  // player was looking at when they clicked.
+  const dir = cramDirFor(r, c);
+  if (!dir) {
+    el('cramStatus').textContent = 'No room for a domino there — try another square or the other direction.';
+    return;
+  }
+  snapshot();
+  if (dir !== orient) { orient = dir; syncOrient(); }
+  for (const p of cramPair(r, c, orient)) CR.cells[p.r][p.c] = turn;
+  CR.preview = null;
+  moves++;
+  turn = turn === 1 ? 2 : 1;
+  checkEnd();
+  renderAll();
+  focusBoard('cram');
+}
+
+function syncOrient() {
+  el('orientH').classList.toggle('on', orient === 'H');
+  el('orientH').setAttribute('aria-pressed', orient === 'H' ? 'true' : 'false');
+  el('orientV').classList.toggle('on', orient === 'V');
+  el('orientV').setAttribute('aria-pressed', orient === 'V' ? 'true' : 'false');
+  paintCram();
+}
+
+/* ---------------- shared ---------------- */
+
+function checkEnd() {
+  if (over) return;
+  if (!chompHasMove() && !cramAnyMove()) {
+    over = true;
+    winner = turn === 1 ? 2 : 1;
+    overWhy = 'No safe move left on either board — Player ' + winner + ' made the last move.';
+  }
+}
+
+function renderAll() {
+  paintChomp();
+  paintCram();
+  el('moveCount').textContent = moves;
+  el('undoBtn').disabled = history.length === 0;
+
+  const turnEl = el('turn');
+  el('chompPanel').inert = over;
+  el('cramPanel').inert = over;
+  if (over && winner) {
+    turnEl.textContent = 'Player ' + winner + ' wins';
+    turnEl.className = 'win';
+    el('overTitle').textContent = 'Player ' + winner + ' wins';
+    el('overText').textContent = overWhy;
+    el('over').classList.add('show');
+    if (document.activeElement === document.body) el('againBtn').focus({ preventScroll: true });
+  } else {
+    turnEl.textContent = 'Player ' + turn;
+    turnEl.className = 'p' + turn;
+    el('over').classList.remove('show');
+  }
+
+  el('chompStatus').textContent = chompHasMove() ? '' : (over ? '' : 'only the poison is left — any move here loses');
+  el('cramStatus').textContent = cramAnyMove() ? '' : (over ? '' : 'no domino fits on this board');
+  el('chompPanel').classList.toggle('active', !over && chompHasMove());
+  el('cramPanel').classList.toggle('active', !over && cramAnyMove());
+}
+
+function newGame(cr, cc, hr, hc) {
+  cramNew(cr || CR.rows, cc || CR.cols);
+  chompNew(hr || CH.rows, hc || CH.cols);
+  turn = 1; over = false; winner = 0; overWhy = ''; moves = 0; history = [];
+  checkEnd();
+  renderAll();
+}
+
+/* ---------------- wiring ---------------- */
+
+fillSelect(el('chompRows'), 5);
+fillSelect(el('chompCols'), 5);
+fillSelect(el('cramRows'), 5);
+fillSelect(el('cramCols'), 5);
+
+el('chompRows').addEventListener('change', ev => newGame(null, null, parseInt(ev.target.value, 10), CH.cols));
+el('chompCols').addEventListener('change', ev => newGame(null, null, CH.rows, parseInt(ev.target.value, 10)));
+el('cramRows').addEventListener('change', ev => newGame(parseInt(ev.target.value, 10), CR.cols, null, null));
+el('cramCols').addEventListener('change', ev => newGame(CR.rows, parseInt(ev.target.value, 10), null, null));
+
+el('pair1').addEventListener('click', () => newGame(2, 2, 3, 3));   // Cram 2x2 + Chomp 3x3
+el('pair2').addEventListener('click', () => newGame(2, 3, 2, 2));   // Cram 2x3 + Chomp 2x2
+el('undoBtn').addEventListener('click', undo);
+el('newBtn').addEventListener('click', () => newGame());
+el('againBtn').addEventListener('click', () => newGame());
+
+el('orientH').addEventListener('click', () => { orient = 'H'; syncOrient(); });
+el('orientV').addEventListener('click', () => { orient = 'V'; syncOrient(); });
+
+el('fsBtn').addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+});
+
+document.addEventListener('keydown', ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+  if (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+  const k = ev.key.toLowerCase();
+  if (k === 'u') { undo(); ev.preventDefault(); }
+  else if (k === 'n') { newGame(); ev.preventDefault(); }
+  else if (k === 'f') { el('fsBtn').click(); ev.preventDefault(); }
+});
+
+newGame(2, 2, 3, 3);
+syncOrient();
+</script>
+</body>
+</html>
