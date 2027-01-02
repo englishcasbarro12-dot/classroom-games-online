@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hackenbush Stalks — Classroom Game</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --ink: #e2e8f0; --dim: #94a3b8;
+    --line: #334155; --accent: #2563eb; --left: #60a5fa; --right: #f87171;
+    --blue: #2563eb; --red: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .title { font-size: 1.15rem; font-weight: 800; line-height: 1.05; }
+  .title span { display: block; font-size: .74rem; font-weight: 500; color: var(--dim); }
+  #turn { font-weight: 800; font-size: 1.05rem; padding: 4px 14px; border-radius: 999px;
+    background: #0f172a; border: 2px solid var(--line); white-space: nowrap; }
+  #turn.left { color: var(--left); border-color: rgba(96,165,250,.6); }
+  #turn.right { color: var(--right); border-color: rgba(248,113,113,.6); }
+  #turn.win { color: #fff; background: #14532d; border-color: #34d399; }
+  .actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-left: auto; }
+  .btn { background: #0f172a; color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 11px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+  .btn:hover:not(:disabled) { background: #273449; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.on { background: #14532d; border-color: #34d399; color: #d1fae5; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  select { background: #0f172a; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 6px; font-size: .78rem; font-weight: 700; }
+
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 12px; padding: 12px 16px; position: relative; overflow: auto; }
+  .boardwrap { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; }
+
+  #forest { display: flex; align-items: flex-end; gap: 46px; padding: 6px 10px 0; }
+  .stalkWrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .stalkCol { display: flex; flex-direction: column-reverse; align-items: center; gap: 3px; }
+  .edge { width: clamp(70px, 12vw, 120px); height: clamp(20px, 3.4vh, 30px); border-radius: 7px;
+    cursor: pointer; border: 2px solid transparent; }
+  .edge.b { background: var(--blue); border-color: #93c5fd; }
+  .edge.r { background: var(--red); border-color: #fca5a5; }
+  .edge.quiet { cursor: default; opacity: .38; }
+  .edge:not(.quiet):hover { transform: translateY(-2px); }
+  .edge:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .ground { height: 4px; width: 100%; min-width: clamp(80px, 16vw, 140px); background: #64748b; border-radius: 2px; }
+  .stalkBuild { display: flex; gap: 4px; align-items: center; }
+  .stalkBuild .mini { padding: 2px 7px; font-size: .7rem; }
+  .stag { font-size: .72rem; color: var(--dim); }
+
+  .status { font-size: .88rem; color: var(--dim); min-height: 1.2em; text-align: center; max-width: 720px; }
+  #values { display: none; width: min(820px, 96vw); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: .9rem; }
+  #values.show { display: block; }
+  #values .vrow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: center; }
+  #values .badge { background: #0f172a; border: 1px solid var(--line); border-radius: 8px;
+    padding: 4px 10px; font-weight: 800; }
+  #values .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86rem; }
+  #values .small { color: var(--dim); font-size: .8rem; text-align: center; margin-top: 6px; line-height: 1.3; }
+  .nline { position: relative; height: 44px; width: min(680px, 92vw); margin: 6px auto 0; }
+  .nline .bar { position: absolute; top: 16px; left: 0; right: 0; height: 2px; background: #475569; }
+  .nline .tick { position: absolute; top: 10px; width: 2px; height: 12px; background: #64748b; }
+  .nline .lbl { position: absolute; top: 24px; font-size: .66rem; color: var(--dim); transform: translateX(-50%); }
+  .nline .mark { position: absolute; top: 2px; width: 14px; height: 14px; border-radius: 50%;
+    background: #fbbf24; border: 2px solid #fff; transform: translateX(-50%); }
+
+  footer { padding: 6px 14px; background: var(--panel); border-top: 1px solid var(--line);
+    font-size: .8rem; color: var(--dim); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  footer .keys { margin-left: auto; white-space: nowrap; }
+  kbd { background: #0f172a; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
+    font-family: inherit; font-size: .72rem; color: var(--ink); }
+
+  #over { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    display: none; z-index: 5; }
+  #over.show { display: block; }
+  #over .box { background: var(--panel); border: 1px solid #475569; border-radius: 14px;
+    padding: 10px 18px; text-align: center; max-width: min(90vw, 520px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.45); display: flex; align-items: center; gap: 14px; }
+  #over h2 { margin: 0; font-size: 1.1rem; white-space: nowrap; }
+  #over p { margin: 0; color: var(--dim); font-size: .82rem; }
+  @media (max-width: 640px) { #over .box { flex-wrap: wrap; justify-content: center; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">Hackenbush Stalks<span>Left cuts blue · Right cuts red · what falls off is gone</span></div>
+    <div id="turn" class="left" role="status" aria-live="polite">Left to move</div>
+    <label style="font-size:.78rem;color:var(--dim);font-weight:700;">Position
+      <select id="preset" aria-label="Choose a starting position"></select>
+    </label>
+    <div class="actions">
+      <button class="btn" id="valsBtn" aria-pressed="false" title="Show the value of each stalk (teacher toggle)">Values</button>
+      <button class="btn" id="undoBtn" disabled>Undo</button>
+      <button class="btn" id="newBtn">New game</button>
+      <button class="btn" id="fsBtn">Full screen</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div class="boardwrap">
+      <div id="forest" role="group" aria-label="Hackenbush stalks"></div>
+      <div class="status" id="status">Click one of your own edges to cut it.</div>
+      <div id="values" aria-live="polite"></div>
+    </div>
+
+    <div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle" aria-describedby="overText">
+      <div class="box">
+        <h2 id="overTitle">Left wins</h2>
+        <p id="overText"></p>
+        <button class="btn" id="againBtn">Play again</button>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span>Cut one of your own edges: it and everything above it falls off. Last cut wins.</span>
+    <span class="keys"><kbd>U</kbd> undo · <kbd>N</kbd> new · <kbd>V</kbd> values</span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ---------------------------------------------------------------- rules + maths
+   A stalk is a string of B / R, bottom edge first.  Left cuts blue (B),
+   Right cuts red (R); the cut edge and everything above it is removed.
+   Every stalk value is a dyadic number:  B = 1, R = -1, BR = 1/2, ...
+   A position is a list of stalks and its value is the sum of theirs.        */
+
+const PRESETS = [
+  { name: "1   (blue)",            stalks: ["B"] },
+  { name: "-1  (red)",             stalks: ["R"] },
+  { name: "2   (blue, blue)",      stalks: ["BB"] },
+  { name: "1/2  (blue, red)",      stalks: ["BR"] },
+  { name: "3/2  (blue, blue, red)", stalks: ["BBR"] },
+  { name: "1/4  (blue, red, red)", stalks: ["BRR"] },
+  { name: "3/4  (blue, red, blue)", stalks: ["BRB"] },
+  { name: "1/2 + 1/2",             stalks: ["BR", "BR"] },
+  { name: "1 + (-1)",              stalks: ["B", "R"] },
+  { name: "3/4 + 1/2",             stalks: ["BRB", "BR"] }
+];
+
+function gcd(a, b) { return b ? gcd(b, a % b) : Math.abs(a); }
+function rat(n, d) {
+  if (d < 0) { n = -n; d = -d; }
+  const g = gcd(n, d) || 1;
+  return [n / g, d / g];
+}
+function radd(a, b) { return rat(a[0] * b[1] + b[0] * a[1], a[1] * b[1]); }
+function rcmp(a, b) { return a[0] * b[1] - b[0] * a[1]; }
+function rfmt(a) { return a[1] === 1 ? String(a[0]) : a[0] + "/" + a[1]; }
+function simplestBetween(a, b) {
+  for (let den = 1; den <= 64; den *= 2) {
+    const lo = Math.floor(a[0] * den / a[1]) + 1;
+    const hi = Math.ceil(b[0] * den / b[1]) - 1;
+    if (lo <= hi) {
+      const cand = (lo <= 0 && 0 <= hi) ? 0 : ((Math.abs(lo) <= Math.abs(hi)) ? lo : hi);
+      return rat(cand, den);
+    }
+  }
+  return a;
+}
+
+const _hv = new Map();
+function hbValue(stalk) {
+  if (_hv.has(stalk)) return _hv.get(stalk);
+  let L = [], R = [];
+  for (let i = 0; i < stalk.length; i++) {
+    const v = hbValue(stalk.slice(0, i));
+    (stalk[i] === "B" ? L : R).push(v);
+  }
+  let res;
+  if (!L.length && !R.length) res = rat(0, 1);
+  else if (L.length && !R.length) {
+    const m = L.reduce((a, b) => (rcmp(a, b) >= 0 ? a : b));
+    res = rat(Math.floor(m[0] / m[1]) + 1, 1);
+  } else if (R.length && !L.length) {
+    const m = R.reduce((a, b) => (rcmp(a, b) <= 0 ? a : b));
+    res = rat(Math.ceil(m[0] / m[1]) - 1, 1);
+  } else {
+    const mx = L.reduce((a, b) => (rcmp(a, b) >= 0 ? a : b));
+    const mn = R.reduce((a, b) => (rcmp(a, b) <= 0 ? a : b));
+    res = rcmp(mx, mn) < 0 ? simplestBetween(mx, mn) : rat(0, 1);
+  }
+  _hv.set(stalk, res);
+  return res;
+}
+function totalValue(stalks) {
+  return stalks.reduce((a, s) => radd(a, hbValue(s)), rat(0, 1));
+}
+function classOf(v) { return v[0] > 0 ? "L" : v[0] < 0 ? "R" : "P"; }
+
+/* ---------------------------------------------------------------- state */
+const el = id => document.getElementById(id);
+let stalks = [], history = [], turn = "L", over = false, presetIdx = 0;
+
+function buildPresetOptions() {
+  const sel = el("preset");
+  PRESETS.forEach((p, i) => {
+    const o = document.createElement("option");
+    o.value = String(i);
+    o.textContent = p.name;
+    sel.appendChild(o);
+  });
+}
+
+function newGame(idx, quiet) {
+  presetIdx = idx === undefined ? presetIdx : idx;
+  stalks = PRESETS[presetIdx].stalks.slice();
+  history = [];
+  turn = "L";
+  over = false;
+  el("over").classList.remove("show");
+  if (!quiet) el("status").textContent = "Click one of your own edges to cut it.";
+  render();
+}
+
+function cut(si, ei) {
+  history.push({ stalks: stalks.slice(), turn });
+  stalks = stalks.map((s, j) => j === si ? s.slice(0, ei) : s);
+  turn = turn === "L" ? "R" : "L";
+  el("status").textContent = "";
+  render();
+}
+
+function undo() {
+  const last = history.pop();
+  if (!last) return;
+  stalks = last.stalks;
+  turn = last.turn;
+  over = false;
+  el("over").classList.remove("show");
+  render();
+}
+
+function addEdge(si, ch) {
+  if (stalks[si].length >= 6) { el("status").textContent = "That stalk is full (6 edges)."; return; }
+  stalks = stalks.map((s, j) => j === si ? s + ch : s);
+  history = [];
+  turn = "L";
+  over = false;
+  el("over").classList.remove("show");
+  el("status").textContent = "New position \u2014 Left to move.";
+  render();
+}
+
+function clearStalk(si) {
+  stalks = stalks.map((s, j) => j === si ? "" : s);
+  history = [];
+  turn = "L";
+  over = false;
+  el("over").classList.remove("show");
+  render();
+}
+
+function render() {
+  const hasMove = stalks.some(s => s.includes(turn === "L" ? "B" : "R"));
+  if (!over && !hasMove) over = true;
+
+  const forest = el("forest");
+  forest.textContent = "";
+  stalks.forEach((s, si) => {
+    const wrap = document.createElement("div");
+    wrap.className = "stalkWrap";
+    const col = document.createElement("div");
+    col.className = "stalkCol";
+    for (let ei = 0; ei < s.length; ei++) {
+      const ch = s[ei];
+      const e = document.createElement("div");
+      e.className = "edge " + (ch === "B" ? "b" : "r");
+      const mine = (turn === "L" && ch === "B") || (turn === "R" && ch === "R");
+      if (mine && !over) {
+        e.onclick = () => cut(si, ei);
+        e.tabIndex = 0;
+        e.setAttribute("role", "button");
+        e.setAttribute("aria-label", (ch === "B" ? "blue" : "red") + " edge " + (ei + 1) +
+          " of stalk " + String.fromCharCode(65 + si));
+        e.onkeydown = ev => {
+          if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); cut(si, ei); }
+        };
+      } else {
+        e.classList.add("quiet");
+      }
+      col.appendChild(e);
+    }
+    if (!s.length) {
+      const empty = document.createElement("div");
+      empty.className = "stag";
+      empty.textContent = "(empty)";
+      col.appendChild(empty);
+    }
+    const ground = document.createElement("div");
+    ground.className = "ground";
+    wrap.appendChild(col);
+    wrap.appendChild(ground);
+    const build = document.createElement("div");
+    build.className = "stalkBuild";
+    const b1 = document.createElement("button");
+    b1.className = "btn mini";
+    b1.textContent = "+ blue";
+    b1.title = "Add a blue edge on top (setup)";
+    b1.onclick = () => addEdge(si, "B");
+    const b2 = document.createElement("button");
+    b2.className = "btn mini";
+    b2.textContent = "+ red";
+    b2.title = "Add a red edge on top (setup)";
+    b2.onclick = () => addEdge(si, "R");
+    const b3 = document.createElement("button");
+    b3.className = "btn mini";
+    b3.textContent = "\u00d7";
+    b3.title = "Clear this stalk";
+    b3.setAttribute("aria-label", "Clear stalk " + String.fromCharCode(65 + si));
+    b3.onclick = () => clearStalk(si);
+    build.appendChild(b1);
+    build.appendChild(b2);
+    build.appendChild(b3);
+    wrap.appendChild(build);
+    forest.appendChild(wrap);
+  });
+
+  const t = el("turn");
+  if (over) {
+    const winner = turn === "L" ? "Right" : "Left";
+    const loser = turn === "L" ? "Left" : "Right";
+    t.className = "win";
+    t.textContent = winner + " wins";
+    el("overTitle").textContent = winner + " wins";
+    el("overText").textContent = loser + " has no edge to cut, so " + winner + " made the last cut.";
+    el("over").classList.add("show");
+    el("againBtn").classList.add("primary");
+  } else {
+    t.className = turn === "L" ? "left" : "right";
+    t.textContent = (turn === "L" ? "Left" : "Right") + " to move";
+  }
+  el("undoBtn").disabled = history.length === 0;
+  renderValues();
+}
+
+function renderValues() {
+  const box = el("values");
+  if (!box.classList.contains("show")) return;
+  const parts = stalks.map((s, si) => {
+    const v = hbValue(s);
+    return '<span class="badge mono">' + String.fromCharCode(65 + si) + " [" +
+      (s || "\u2205") + "] = " + rfmt(v) + "</span>";
+  });
+  const tot = totalValue(stalks);
+  const cls = classOf(tot);
+  // number line from -2 to 2
+  const lo = -2, hi = 2;
+  const pos = Math.max(0, Math.min(1, (tot[0] / tot[1] - lo) / (hi - lo)));
+  const ticks = [-2, -1, -0.5, 0, 0.5, 1, 2].map(v => {
+    const x = ((v - lo) / (hi - lo)) * 100;
+    const label = v === 0.5 ? "1/2" : v === -0.5 ? "-1/2" : String(v);
+    return '<div class="tick" style="left:' + x + '%"></div>' +
+      '<div class="lbl" style="left:' + x + '%">' + label + "</div>";
+  }).join("");
+  const clamped = (tot[0] / tot[1] < lo || tot[0] / tot[1] > hi);
+  box.innerHTML =
+    '<div class="vrow">' + parts.join("") +
+    '<span class="badge">Total = ' + rfmt(tot) + " &nbsp;\u00b7&nbsp; " + cls + "</span></div>" +
+    '<div class="nline"><div class="bar"></div>' + ticks +
+    '<div class="mark" style="left:' + (pos * 100) + '%"></div></div>' +
+    '<div class="small">' + (clamped ? "The value is off the line shown. " : "") +
+    "L = Left wins either way \u00b7 R = Right wins either way \u00b7 P = second player wins \u00b7 " +
+    "the sign of the number decides who wins.</div>";
+}
+
+/* ---------------------------------------------------------------- wiring */
+buildPresetOptions();
+el("preset").addEventListener("change", e => newGame(Number(e.target.value)));
+el("undoBtn").addEventListener("click", undo);
+el("newBtn").addEventListener("click", () => newGame());
+el("againBtn").addEventListener("click", () => newGame());
+el("valsBtn").addEventListener("click", () => {
+  const b = el("valsBtn");
+  const on = b.getAttribute("aria-pressed") !== "true";
+  b.setAttribute("aria-pressed", String(on));
+  b.classList.toggle("on", on);
+  el("values").classList.toggle("show", on);
+  renderValues();
+});
+el("fsBtn").addEventListener("click", () => {
+  if (!document.fullscreenElement) {
+    if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  } else if (document.exitFullscreen) document.exitFullscreen();
+});
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+  if (e.key === "u" || e.key === "U") undo();
+  if (e.key === "n" || e.key === "N") newGame();
+  if (e.key === "v" || e.key === "V") el("valsBtn").click();
+});
+
+newGame(0);
+</script>
+</body>
+</html>

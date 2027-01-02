@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Toads &amp; Frogs — Classroom Game</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --ink: #e2e8f0; --dim: #94a3b8;
+    --line: #334155; --accent: #2563eb; --left: #60a5fa; --right: #f87171;
+    --cell: #111c2e; --cellLine: #2b3a52;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .title { font-size: 1.15rem; font-weight: 800; line-height: 1.05; }
+  .title span { display: block; font-size: .74rem; font-weight: 500; color: var(--dim); }
+  #turn { font-weight: 800; font-size: 1.05rem; padding: 4px 14px; border-radius: 999px;
+    background: #0f172a; border: 2px solid var(--line); white-space: nowrap; }
+  #turn.left { color: var(--left); border-color: rgba(96,165,250,.6); }
+  #turn.right { color: var(--right); border-color: rgba(248,113,113,.6); }
+  #turn.win { color: #fff; background: #14532d; border-color: #34d399; }
+  .actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-left: auto; }
+  .btn { background: #0f172a; color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 11px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+  .btn:hover:not(:disabled) { background: #273449; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.on { background: #14532d; border-color: #34d399; color: #d1fae5; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #1d4ed8; }
+  select { background: #0f172a; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 6px; font-size: .78rem; font-weight: 700; }
+
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; padding: 12px 16px; position: relative; overflow: auto; }
+  .boardwrap { display: flex; flex-direction: column; align-items: center; gap: 16px; max-width: 100%; }
+
+  .row { display: flex; align-items: flex-end; gap: 10px; }
+  .rowtag { font-size: .8rem; color: var(--dim); width: 2.2em; text-align: right; padding-bottom: 10px; }
+  .strip { display: flex; gap: 6px; padding: 6px; border-radius: 12px; background: #0b1322;
+    border: 1px solid #24324a; }
+  .cell { width: clamp(58px, 10vw, 96px); height: clamp(58px, 10vw, 96px); border-radius: 10px;
+    background: var(--cell); border: 2px dashed var(--cellLine);
+    display: flex; align-items: center; justify-content: center; font-weight: 800;
+    font-size: clamp(1.1rem, 2.6vw, 1.8rem); color: transparent; user-select: none; }
+  .cell.t { background: #1e3a8a; border: 2px solid #3b82f6; color: #dbeafe; cursor: pointer; }
+  .cell.f { background: #7f1d1d; border: 2px solid #ef4444; color: #fee2e2; cursor: pointer; }
+  .cell.quiet { cursor: default; opacity: .55; }
+  .cell.t:hover:not(.quiet), .cell.f:hover:not(.quiet) { transform: translateY(-3px); }
+  .cell.t, .cell.f { transition: transform .12s, box-shadow .12s; }
+  .cell:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+  .status { font-size: .88rem; color: var(--dim); min-height: 1.2em; text-align: center; max-width: 760px; }
+  #values { display: none; width: min(820px, 96vw); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: .9rem; }
+  #values.show { display: block; }
+  #values .vrow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: center; }
+  #values .badge { background: #0f172a; border: 1px solid var(--line); border-radius: 8px;
+    padding: 4px 10px; font-weight: 800; }
+  #values .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86rem; }
+  #values .small { color: var(--dim); font-size: .8rem; text-align: center; margin-top: 6px; line-height: 1.3; }
+
+  footer { padding: 6px 14px; background: var(--panel); border-top: 1px solid var(--line);
+    font-size: .8rem; color: var(--dim); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  footer .keys { margin-left: auto; white-space: nowrap; }
+  kbd { background: #0f172a; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
+    font-family: inherit; font-size: .72rem; color: var(--ink); }
+
+  #over { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    display: none; z-index: 5; }
+  #over.show { display: block; }
+  #over .box { background: var(--panel); border: 1px solid #475569; border-radius: 14px;
+    padding: 10px 18px; text-align: center; max-width: min(90vw, 520px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.45); display: flex; align-items: center; gap: 14px; }
+  #over h2 { margin: 0; font-size: 1.1rem; white-space: nowrap; }
+  #over p { margin: 0; color: var(--dim); font-size: .82rem; }
+  @media (max-width: 640px) { #over .box { flex-wrap: wrap; justify-content: center; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">Toads &amp; Frogs<span>Left’s toads (T) move right · Right’s frogs (F) move left</span></div>
+    <div id="turn" class="left" role="status" aria-live="polite">Left to move</div>
+    <label style="font-size:.78rem;color:var(--dim);font-weight:700;">Board
+      <select id="preset" aria-label="Choose a starting position"></select>
+    </label>
+    <div class="actions">
+      <button class="btn" id="valsBtn" aria-pressed="false" title="Show the value of each board (teacher toggle)">Values</button>
+      <button class="btn" id="undoBtn" disabled>Undo</button>
+      <button class="btn" id="newBtn">New game</button>
+      <button class="btn" id="fsBtn">Full screen</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div class="boardwrap">
+      <div class="rows" id="rows" role="group" aria-label="Toads and frogs boards"></div>
+      <div class="status" id="status">Click one of your pieces to move it.</div>
+      <div id="values" aria-live="polite"></div>
+    </div>
+
+    <div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle" aria-describedby="overText">
+      <div class="box">
+        <h2 id="overTitle">Left wins</h2>
+        <p id="overText"></p>
+        <button class="btn" id="againBtn">Play again</button>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span>Toad: slide 1 right, or jump one frog. Frog: slide 1 left, or jump one toad. Last move wins.</span>
+    <span class="keys"><kbd>U</kbd> undo · <kbd>N</kbd> new · <kbd>V</kbd> values</span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ rules
+   A position is a list of strips.  A strip is a string of T / F / _.
+   Left = toads (T), move right.  Right = frogs (F), move left.
+   Either may slide 1 cell into an empty cell, or jump over exactly one
+   opponent into an empty cell.  Last move wins.                             */
+
+const PRESETS = [
+  { name: "Star  [T _ F]",                 strips: ["T_F"] },
+  { name: "1  [T _]",                      strips: ["T_"] },
+  { name: "-1  [_ F]",                     strips: ["_F"] },
+  { name: "2  [T _ _]",                    strips: ["T__"] },
+  { name: "1/2  [T _ F _]",                strips: ["T_F_"] },
+  { name: "0  [T _ _ F]",                  strips: ["T__F"] },
+  { name: "Big  [T T _ F F]",              strips: ["TT_FF"] },
+  { name: "Two stars  [T _ F] + [T _ F]",  strips: ["T_F", "T_F"] },
+  { name: "1 + (-1)  [T _] + [_ F]",       strips: ["T_", "_F"] }
+];
+
+/* ---- exact dyadic rationals, stored as [numerator, denominator] */
+function gcd(a, b) { return b ? gcd(b, a % b) : Math.abs(a); }
+function rat(n, d) {
+  if (d < 0) { n = -n; d = -d; }
+  const g = gcd(n, d) || 1;
+  return [n / g, d / g];
+}
+function radd(a, b) { return rat(a[0] * b[1] + b[0] * a[1], a[1] * b[1]); }
+function rcmp(a, b) { return a[0] * b[1] - b[0] * a[1]; }
+function rfmt(a) { return a[1] === 1 ? String(a[0]) : a[0] + "/" + a[1]; }
+function simplestBetween(a, b) {
+  for (let den = 1; den <= 64; den *= 2) {
+    const lo = Math.floor(a[0] * den / a[1]) + 1;
+    const hi = Math.ceil(b[0] * den / b[1]) - 1;
+    if (lo <= hi) {
+      const cand = (lo <= 0 && 0 <= hi) ? 0 : ((Math.abs(lo) <= Math.abs(hi)) ? lo : hi);
+      return rat(cand, den);
+    }
+  }
+  return a;
+}
+
+/* ---- move generation (memoised on the position key) */
+const key = pos => pos.join("|");
+const _L = new Map(), _R = new Map();
+function leftMoves(pos) {
+  const k = key(pos);
+  if (_L.has(k)) return _L.get(k);
+  const out = [];
+  pos.forEach((b, si) => {
+    for (let i = 0; i < b.length; i++) {
+      if (b[i] !== "T") continue;
+      if (i + 1 < b.length && b[i + 1] === "_") {
+        out.push(pos.map((s, j) => j === si ? b.slice(0, i) + "_T" + b.slice(i + 2) : s));
+      } else if (i + 2 < b.length && b[i + 1] === "F" && b[i + 2] === "_") {
+        out.push(pos.map((s, j) => j === si ? b.slice(0, i) + "_FT" + b.slice(i + 3) : s));
+      }
+    }
+  });
+  _L.set(k, out);
+  return out;
+}
+function rightMoves(pos) {
+  const k = key(pos);
+  if (_R.has(k)) return _R.get(k);
+  const out = [];
+  pos.forEach((b, si) => {
+    for (let i = 0; i < b.length; i++) {
+      if (b[i] !== "F") continue;
+      if (i - 1 >= 0 && b[i - 1] === "_") {
+        out.push(pos.map((s, j) => j === si ? b.slice(0, i - 1) + "F_" + b.slice(i + 1) : s));
+      } else if (i - 2 >= 0 && b[i - 1] === "T" && b[i - 2] === "_") {
+        out.push(pos.map((s, j) => j === si ? b.slice(0, i - 2) + "FT_" + b.slice(i + 1) : s));
+      }
+    }
+  });
+  _R.set(k, out);
+  return out;
+}
+
+/* ---- outcome: does Left win with `turn` to move? */
+const _w = new Map();
+function lwin(pos, turn) {
+  const k = turn + key(pos);
+  if (_w.has(k)) return _w.get(k);
+  let res;
+  if (turn === "L") {
+    res = false;
+    for (const p of leftMoves(pos)) if (lwin(p, "R")) { res = true; break; }
+  } else {
+    res = true;
+    for (const p of rightMoves(pos)) if (!lwin(p, "L")) { res = false; break; }
+  }
+  _w.set(k, res);
+  return res;
+}
+function outcome(pos) {
+  const a = lwin(pos, "L"), b = lwin(pos, "R");
+  if (a && b) return "L";
+  if (!a && !b) return "R";
+  return a ? "N" : "P";
+}
+
+/* ---- value: compare the position with candidate numbers (Conway's order test).
+   Games are nodes: {t:"p", d:position, k:"p:..."} or {t:"n", d:fraction, k:"n:..."} */
+function makePos(p) { return { t: "p", d: p, k: "p:" + key(p) }; }
+function makeNum(v) { return { t: "n", d: v, k: "n:" + v[0] + "/" + v[1] }; }
+
+function numSides(v) {
+  if (v[0] === 0 && v[1] === 1) return { L: [], R: [] };
+  if (v[1] === 1) {
+    return v[0] > 0
+      ? { L: [rat(v[0] - 1, 1)], R: [] }
+      : { L: [], R: [rat(v[0] + 1, 1)] };
+  }
+  let k = 0, d = v[1];
+  while (d > 1) { d /= 2; k++; }
+  const step = rat(1, 2 ** k);
+  return { L: [radd(v, rat(-step[0], step[1]))], R: [radd(v, step)] };
+}
+
+const _sides = new Map();
+function sides(node) {
+  if (_sides.has(node.k)) return _sides.get(node.k);
+  let out;
+  if (node.t === "n") {
+    const s = numSides(node.d);
+    out = { L: s.L.map(makeNum), R: s.R.map(makeNum) };
+  } else {
+    out = { L: leftMoves(node.d).map(makePos), R: rightMoves(node.d).map(makePos) };
+  }
+  _sides.set(node.k, out);
+  return out;
+}
+
+const _geq = new Map();
+function geq(G, H) {
+  const k = G.k + ">=" + H.k;
+  if (_geq.has(k)) return _geq.get(k);
+  let ok = true;
+  for (const gR of sides(G).R) if (geq(H, gR)) { ok = false; break; }
+  if (ok) for (const hL of sides(H).L) if (geq(hL, G)) { ok = false; break; }
+  _geq.set(k, ok);
+  return ok;
+}
+
+const CANDIDATES = (function () {
+  const out = [];
+  for (const den of [1, 2, 4, 8, 16, 32]) {
+    for (let n = -16; n <= 16; n++) {
+      const v = rat(n, den);
+      if (v[1] === den) out.push(v);
+    }
+  }
+  out.sort((a, b) => (a[1] - b[1]) || (Math.abs(a[0]) - Math.abs(b[0])));
+  return out;
+})();
+
+const _val = new Map();
+function valueOf(pos) {
+  const k = key(pos);
+  if (_val.has(k)) return _val.get(k);
+  const G = makePos(pos);
+  let res = null;
+  for (const v of CANDIDATES) {
+    const H = makeNum(v);
+    if (geq(G, H) && geq(H, G)) { res = v; break; }
+  }
+  _val.set(k, res);
+  return res;
+}
+
+/* ---- "{ left options | right options }", options shown as values or classes */
+function notation(pos) {
+  const one = o => { const v = valueOf(o); return v ? rfmt(v) : outcome(o); };
+  const join = xs => {
+    const s = [...new Set(xs)];
+    s.sort();
+    return s.length ? s.join(",") : "\u2205";
+  };
+  return "{" + join(leftMoves(pos).map(one)) + " | " + join(rightMoves(pos).map(one)) + "}";
+}
+
+/* ------------------------------------------------------------------ UI */
+const el = id => document.getElementById(id);
+let pos = [], history = [], turn = "L", over = false, presetIdx = 0;
+
+function buildPresetOptions() {
+  const sel = el("preset");
+  PRESETS.forEach((p, i) => {
+    const o = document.createElement("option");
+    o.value = String(i);
+    o.textContent = p.name;
+    sel.appendChild(o);
+  });
+}
+
+function newGame(idx) {
+  presetIdx = idx === undefined ? presetIdx : idx;
+  pos = PRESETS[presetIdx].strips.slice();
+  history = [];
+  turn = "L";
+  over = false;
+  el("over").classList.remove("show");
+  el("status").textContent = "Click one of your pieces to move it.";
+  render();
+}
+
+function canMove(si, i) {
+  const b = pos[si], ch = b[i];
+  if (ch === "T") {
+    if (i + 1 < b.length && b[i + 1] === "_") return true;
+    if (i + 2 < b.length && b[i + 1] === "F" && b[i + 2] === "_") return true;
+  } else if (ch === "F") {
+    if (i - 1 >= 0 && b[i - 1] === "_") return true;
+    if (i - 2 >= 0 && b[i - 1] === "T" && b[i - 2] === "_") return true;
+  }
+  return false;
+}
+
+function play(si, i) {
+  const b = pos[si], ch = b[i];
+  let nb;
+  if (ch === "T") {
+    nb = (i + 1 < b.length && b[i + 1] === "_")
+      ? b.slice(0, i) + "_T" + b.slice(i + 2)
+      : b.slice(0, i) + "_FT" + b.slice(i + 3);
+  } else {
+    nb = (i - 1 >= 0 && b[i - 1] === "_")
+      ? b.slice(0, i - 1) + "F_" + b.slice(i + 1)
+      : b.slice(0, i - 2) + "FT_" + b.slice(i + 1);
+  }
+  history.push({ pos: pos.slice(), turn });
+  pos = pos.map((s, j) => j === si ? nb : s);
+  turn = turn === "L" ? "R" : "L";
+  el("status").textContent = "";
+  render();
+}
+
+function undo() {
+  const last = history.pop();
+  if (!last) return;
+  pos = last.pos;
+  turn = last.turn;
+  over = false;
+  el("over").classList.remove("show");
+  render();
+}
+
+function render() {
+  if (!over && (turn === "L" ? leftMoves(pos) : rightMoves(pos)).length === 0) over = true;
+  const rows = el("rows");
+  rows.textContent = "";
+  pos.forEach((b, si) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    if (pos.length > 1) {
+      const tag = document.createElement("div");
+      tag.className = "rowtag";
+      tag.textContent = String.fromCharCode(65 + si);
+      row.appendChild(tag);
+    }
+    const strip = document.createElement("div");
+    strip.className = "strip";
+    for (let i = 0; i < b.length; i++) {
+      const ch = b[i];
+      const c = document.createElement("div");
+      c.className = "cell" + (ch === "T" ? " t" : ch === "F" ? " f" : "");
+      if (ch !== "_") {
+        c.textContent = ch;
+        const mine = (turn === "L" && ch === "T") || (turn === "R" && ch === "F");
+        if (mine && canMove(si, i) && !over) {
+          c.onclick = () => play(si, i);
+          c.tabIndex = 0;
+          c.setAttribute("role", "button");
+          c.setAttribute("aria-label", "Move the " + (ch === "T" ? "toad" : "frog") + " in " +
+            String.fromCharCode(65 + si) + " cell " + (i + 1));
+          c.onkeydown = e => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); play(si, i); }
+          };
+        } else {
+          c.classList.add("quiet");
+          if (mine && !over) {
+            c.onclick = () => {
+              el("status").textContent = turn === "L" ? "That toad is blocked." : "That frog is blocked.";
+            };
+          }
+        }
+      }
+      strip.appendChild(c);
+    }
+    row.appendChild(strip);
+    rows.appendChild(row);
+  });
+
+  const t = el("turn");
+  if (over) {
+    const winner = turn === "L" ? "Right" : "Left";
+    const loser = turn === "L" ? "Left" : "Right";
+    t.className = "win";
+    t.textContent = winner + " wins";
+    el("overTitle").textContent = winner + " wins";
+    el("overText").textContent = loser + " has no legal move, so " + winner + " made the last move.";
+    el("over").classList.add("show");
+    el("againBtn").classList.add("primary");
+  } else {
+    t.className = turn === "L" ? "left" : "right";
+    t.textContent = (turn === "L" ? "Left" : "Right") + " to move";
+  }
+  el("undoBtn").disabled = history.length === 0;
+  renderValues();
+}
+
+function renderValues() {
+  const box = el("values");
+  if (!box.classList.contains("show")) return;
+  const parts = [];
+  pos.forEach((b, si) => {
+    const one = [b];
+    const v = valueOf(one);
+    parts.push('<span class="badge mono">' + (pos.length > 1 ? String.fromCharCode(65 + si) + " " : "") +
+      "[" + b.replace(/_/g, "\u00a0") + "] = " + notation(one) +
+      (v ? " = " + rfmt(v) : "") + " &nbsp;" + outcome(one) + "</span>");
+  });
+  const nums = pos.map(b => valueOf([b]));
+  const allNum = nums.every(v => v);
+  const sumLine = allNum
+    ? (pos.length === 1
+        ? "value = " + rfmt(nums[0])
+        : "sum of the values = " + rfmt(nums.reduce((a, v) => radd(a, v), rat(0, 1))))
+    : "not a number (a hot position)";
+  box.innerHTML =
+    '<div class="vrow">' + parts.join("") + "</div>" +
+    '<div class="vrow" style="margin-top:8px"><span class="badge">Whole position: ' + sumLine +
+    " &nbsp;\u00b7&nbsp; " + outcome(pos) + "</span></div>" +
+    '<div class="small">L = Left wins either way \u00b7 R = Right wins either way \u00b7 ' +
+    "N = next player wins \u00b7 P = previous player wins. A value is printed only when the position equals a number.</div>";
+}
+
+/* ------------------------------------------------------------------ wiring */
+buildPresetOptions();
+el("preset").addEventListener("change", e => newGame(Number(e.target.value)));
+el("undoBtn").addEventListener("click", undo);
+el("newBtn").addEventListener("click", () => newGame());
+el("againBtn").addEventListener("click", () => newGame());
+el("valsBtn").addEventListener("click", () => {
+  const b = el("valsBtn");
+  const on = b.getAttribute("aria-pressed") !== "true";
+  b.setAttribute("aria-pressed", String(on));
+  b.classList.toggle("on", on);
+  el("values").classList.toggle("show", on);
+  renderValues();
+});
+el("fsBtn").addEventListener("click", () => {
+  if (!document.fullscreenElement) {
+    if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  } else if (document.exitFullscreen) document.exitFullscreen();
+});
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+  if (e.key === "u" || e.key === "U") undo();
+  if (e.key === "n" || e.key === "N") newGame();
+  if (e.key === "v" || e.key === "V") el("valsBtn").click();
+});
+
+newGame(0);
+</script>
+</body>
+</html>

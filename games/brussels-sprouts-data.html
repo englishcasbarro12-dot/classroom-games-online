@@ -809,6 +809,10 @@ function evaluateStroke(rawPts, sRef, eRef) {
     if (found) return { path, mark: markOnCurve(found.p, found.tangent, found.tick) };
     if (!bare) bare = { path, mark: null };
   }
+  // Last pass: a stroke that never touches a wall is legal by the rule even
+  // if the pocket it passes through is tighter than the tidy clearances.
+  const sq = squeezedStroke(path, cum, total, sRef, eRef);
+  if (sq) return sq;
   return bare;
 }
 
@@ -885,14 +889,18 @@ function freeArms(shuffle) {
   return arms;
 }
 
-// First legal move from the arc families, or null.
-function arcFindMove(shuffle) {
+// First legal move from the arc families, or null. The arc scan is only a
+// tidiness pass, so it can be given a time budget; the region planner below
+// then picks up whatever it did not reach in time.
+function arcFindMove(shuffle, budgetMs) {
   const arms = freeArms(shuffle);
   if (arms.length < 2) return null;
+  const t0 = performance.now();
   // short arcs first, then the wider arcs that need more room around them
   for (let phase = 1; phase <= 2; phase++) {
     for (let i = 0; i < arms.length; i++) {
       for (let j = i + 1; j < arms.length; j++) {
+        if (budgetMs && performance.now() - t0 > budgetMs) return null;
         const A = arms[i], B = arms[j];
         const sRef = { vi: A.vi, ai: A.ai }, eRef = { vi: B.vi, ai: B.ai };
         for (const cand of candidatePaths(A, B, phase)) {
@@ -1074,16 +1082,367 @@ function gridFindMove(shuffle) {
   return null;
 }
 
-// A legal move somewhere on the board: arcs first (quick, tidy), then the
-// free-space planner. null means the position really is finished.
-function findAnyMove(shuffle) {
-  const mv = arcFindMove(shuffle);
-  if (mv) return mv;
-  return gridFindMove(shuffle);
+/* ---------------- region test ----------------
+ * The rule of this game is about regions, not about pixels: a line can be
+ * drawn exactly while some region of the board still holds two free ends.
+ * This section builds those regions from what is drawn, so the board can
+ * never look full while the rule still allows a line.
+ *
+ *   walls  = every drawn curve plus every hash mark
+ *   faces  = the connected empty regions left over
+ *   a free end belongs to the one face that wraps round its tip
+ *   two free ends in one face  ->  a legal line, routed inside that face
+ */
+
+const RG = 3;                                  // region cell size, logical px
+const RGW = Math.ceil(W / RG), RGH = Math.ceil(H / RG);
+
+function cellOfPoint(p) {
+  const c = Math.min(RGW - 1, Math.max(0, Math.floor(p.x / RG)));
+  const r = Math.min(RGH - 1, Math.max(0, Math.floor(p.y / RG)));
+  return r * RGW + c;
 }
 
-// The end-of-game check: the planner alone, region by region, no arc scan.
-function anyLegalMove() { return !!(gridFindMove(false) || arcFindMove(false)); }
+// Rasterise the walls. `rad` is extra clearance kept on top of the one-cell
+// wall footprint; `withDots` adds the free-end dots as obstacles too.
+function regionGrid(rad, withDots) {
+  const blocked = new Uint8Array(RGW * RGH);
+  const RP = RG * 0.72;                       // a cell's corner reaches this far
+  const paint = (x1, y1, x2, y2, r) => {
+    r += RP;
+    const c0 = Math.max(0, Math.floor((Math.min(x1, x2) - r) / RG));
+    const c1 = Math.min(RGW - 1, Math.floor((Math.max(x1, x2) + r) / RG));
+    const r0 = Math.max(0, Math.floor((Math.min(y1, y2) - r) / RG));
+    const r1 = Math.min(RGH - 1, Math.floor((Math.max(y1, y2) + r) / RG));
+    for (let rr = r0; rr <= r1; rr++) {
+      const cy = rr * RG + RG / 2;
+      for (let cc = c0; cc <= c1; cc++) {
+        const cx = cc * RG + RG / 2;
+        if (segDist({ x: cx, y: cy }, { x: x1, y: y1 }, { x: x2, y: y2 }) < r) blocked[rr * RGW + cc] = 1;
+      }
+    }
+  };
+  for (const c of curves) {
+    for (let i = 0; i + 1 < c.pts.length; i++) {
+      paint(c.pts[i].x, c.pts[i].y, c.pts[i + 1].x, c.pts[i + 1].y, rad);
+    }
+  }
+  // A hash mark is a slit, not a wall: it never splits a face, because a
+  // line can always go round the tip of it. Marks and dots are added only
+  // as obstacles for routing a new line (they may not be drawn through).
+  if (withDots) {
+    for (const v of vertices) {
+      for (const b of vertexBars(v)) paint(b.x1, b.y1, b.x2, b.y2, rad);
+    }
+    for (const v of vertices) for (const a of v.arms) {
+      if (a.free) paint(a.x, a.y, a.x, a.y, (a.r || DOT) + rad * 0.5);
+    }
+  }
+  // flood fill the empty cells into faces (8-neighbour, no corner cutting)
+  const comp = new Int32Array(RGW * RGH);
+  let label = 0;
+  const stack = new Int32Array(RGW * RGH);
+  for (let i = 0; i < blocked.length; i++) {
+    if (blocked[i] || comp[i]) continue;
+    label++;
+    comp[i] = label;
+    let sp = 0;
+    stack[sp++] = i;
+    while (sp) {
+      const k = stack[--sp];
+      const r = (k / RGW) | 0, c = k - r * RGW;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const rr = r + dr, cc = c + dc;
+        if (rr < 0 || rr >= RGH || cc < 0 || cc >= RGW) continue;
+        const kk = rr * RGW + cc;
+        if (blocked[kk] || comp[kk]) continue;
+        if (dr && dc && (blocked[r * RGW + cc] || blocked[rr * RGW + c])) continue;
+        comp[kk] = label;
+        stack[sp++] = kk;
+      }
+    }
+  }
+  return { blocked, comp, faces: label };
+}
+
+// Which face wraps round this free end: the label of the nearest empty cell.
+// The probe starts just OUTSIDE the tip (away from the mark's centre), because
+// that is the side of the hash mark the free end actually opens into.
+function faceOfArm(grid, a, vx, vy) {
+  let px = a.x, py = a.y;
+  if (vx !== undefined) {
+    const dx = a.x - vx, dy = a.y - vy, len = Math.hypot(dx, dy) || 1;
+    px = a.x + (dx / len) * RG * 1.5;
+    py = a.y + (dy / len) * RG * 1.5;
+  }
+  const span = Math.ceil((3 * RG + (a.r || DOT) + RG) / RG) + 1;
+  const cA = Math.floor(px / RG), rA = Math.floor(py / RG);
+  let best = Infinity;
+  let tally = new Map();
+  for (let rr = Math.max(0, rA - span); rr <= Math.min(RGH - 1, rA + span); rr++) {
+    for (let cc = Math.max(0, cA - span); cc <= Math.min(RGW - 1, cA + span); cc++) {
+      const k = rr * RGW + cc;
+      if (grid.blocked[k]) continue;
+      const d = Math.hypot(cc * RG + RG / 2 - px, rr * RG + RG / 2 - py);
+      if (d < best - 0.75) { best = d; tally = new Map([[grid.comp[k], 1]]); }
+      else if (d <= best + 0.75) tally.set(grid.comp[k], (tally.get(grid.comp[k]) || 0) + 1);
+    }
+  }
+  let out = 0, n = 0;
+  for (const [l, cnt] of tally) if (cnt > n) { n = cnt; out = l; }
+  return out;
+}
+
+function faceSets(grid, arms) {
+  const sets = new Map();
+  arms.forEach((a, i) => {
+    const v = vertices[a.vi];
+    const l = faceOfArm(grid, a, v ? v.x : undefined, v ? v.y : undefined);
+    if (!l) return;
+    if (!sets.has(l)) sets.set(l, []);
+    sets.get(l).push(i);
+  });
+  return sets;
+}
+
+function clearDiscR(blocked, x, y, rad) {
+  const c0 = Math.max(0, Math.floor((x - rad) / RG)), c1 = Math.min(RGW - 1, Math.floor((x + rad) / RG));
+  const r0 = Math.max(0, Math.floor((y - rad) / RG)), r1 = Math.min(RGH - 1, Math.floor((y + rad) / RG));
+  for (let rr = r0; rr <= r1; rr++) for (let cc = c0; cc <= c1; cc++) {
+    const cx = cc * RG + RG / 2, cy = rr * RG + RG / 2;
+    if ((cx - x) * (cx - x) + (cy - y) * (cy - y) <= rad * rad) blocked[rr * RGW + cc] = 0;
+  }
+}
+
+// Shortest empty corridor between two dots inside the same face, as cell
+// centres (the caller adds the two dot tips).
+function rgBfs(blocked, A, B) {
+  const start = cellOfPoint(A), goal = cellOfPoint(B);
+  if (blocked[start] || blocked[goal]) return null;
+  const parent = new Int32Array(RGW * RGH).fill(-1);
+  const queue = new Int32Array(RGW * RGH);
+  let head = 0, tail = 0;
+  parent[start] = start;
+  queue[tail++] = start;
+  let found = false;
+  while (head < tail) {
+    const k = queue[head++];
+    if (k === goal) { found = true; break; }
+    const r = (k / RGW) | 0, c = k - r * RGW;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const rr = r + dr, cc = c + dc;
+      if (rr < 0 || rr >= RGH || cc < 0 || cc >= RGW) continue;
+      const kk = rr * RGW + cc;
+      if (blocked[kk] || parent[kk] !== -1) continue;
+      if (dr && dc && (blocked[r * RGW + cc] || blocked[rr * RGW + c])) continue;
+      parent[kk] = k;
+      queue[tail++] = kk;
+    }
+  }
+  if (!found) return null;
+  const pts = [];
+  let k = goal;
+  while (k !== start) {
+    const r = (k / RGW) | 0, c = k - r * RGW;
+    pts.push({ x: c * RG + RG / 2, y: r * RG + RG / 2 });
+    k = parent[k];
+  }
+  pts.reverse();
+  return pts;
+}
+
+// Every stretch of the path away from its two anchors has to sit in the
+// face it was routed through (the anchor ends are allowed to touch their
+// own dots and marks).
+function pathStaysInFace(gFace, label, path, A, B) {
+  const near = (p, a) => dist(p, a) <= (a.r || DOT) + ANCHOR_ZONE + 1;
+  for (const p of path) {
+    if (near(p, A) || near(p, B)) continue;
+    const k = cellOfPoint(p);
+    if (gFace.blocked[k] || gFace.comp[k] !== label) return false;
+  }
+  return true;
+}
+
+// Does a hash mark of half-length tk, drawn across the curve at p, sit
+// completely inside empty space?
+function barRunsClear(p, tangent, tk, blocked) {
+  const a = tangent + Math.PI / 2;
+  const ca = Math.cos(a), sa = Math.sin(a);
+  for (let t = -tk; t <= tk + 0.001; t += 0.75) {
+    const x = p.x + ca * t, y = p.y + sa * t;
+    if (x < 1 || x > W - 1 || y < 1 || y > H - 1) return false;
+    if (blocked[cellOfPoint({ x, y })]) return false;
+  }
+  return true;
+}
+
+// Multi-source breadth-first distance (in cells) from every blocked cell.
+// Used only when a room is so cramped that the tidy mark sizes do not fit:
+// the widest point of the room is then the fairest place for the new mark.
+function distMap(blocked) {
+  const d = new Int32Array(RGW * RGH).fill(-1);
+  const queue = new Int32Array(RGW * RGH);
+  let head = 0, tail = 0;
+  for (let i = 0; i < blocked.length; i++) if (blocked[i]) { d[i] = 0; queue[tail++] = i; }
+  while (head < tail) {
+    const k = queue[head++];
+    const r = (k / RGW) | 0, c = k - r * RGW;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const rr = r + dr, cc = c + dc;
+      if (rr < 0 || rr >= RGH || cc < 0 || cc >= RGW) continue;
+      const kk = rr * RGW + cc;
+      if (d[kk] !== -1) continue;
+      d[kk] = d[k] + 1;
+      queue[tail++] = kk;
+    }
+  }
+  return d;
+}
+
+// Best place for the new mark along a curve, using the smallest tick that
+// fits. The curve itself is not in the raster yet (it is about to be drawn).
+function markOnPath(path, cum, total, blockedTight, ticks) {
+  const step = Math.max(2, RG);
+  const mid = total / 2;
+  const maxOff = Math.max(0, mid - 6);
+  for (let off = 0; off <= maxOff + 0.01; off += step) {
+    const ds = off === 0 ? [mid] : [mid + off, mid - off];
+    for (const d of ds) {
+      const { p, ang } = pointAtDist(path, cum, d);
+      if (blockedTight[cellOfPoint(p)]) continue;
+      for (const tk of ticks) {
+        if (barRunsClear(p, ang, tk, blockedTight)) return { p, tangent: ang, tick: tk };
+      }
+    }
+  }
+  return null;
+}
+
+const MARK_TICKS = [TICK, TICK * 0.75, TICK * 0.55, 5, 3.8, 2.8, 2.0, 1.6];
+
+// The region planner: pick a face with two free ends, route a line through
+// it, and find room for the new mark, widening the allowed crowding until
+// it fits. Returns a normal { A, B, result } move, or null.
+function regionFindMove(shuffle) {
+  const arms = freeArms(shuffle);
+  if (arms.length < 2) return null;
+  const gFace = regionGrid(0.4, false);
+  const sets = faceSets(gFace, arms);
+  const rooms = [...sets.entries()].filter(([, list]) => list.length >= 2);
+  if (!rooms.length) return null;
+  rooms.sort((a, b) => a[1].length - b[1].length);
+  const blockedTight = regionGrid(0.35, true).blocked;
+
+  for (const [label, list] of rooms) {
+    const pairs = [];
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      pairs.push({ i: list[i], j: list[j], d: dist(arms[list[i]], arms[list[j]]) });
+    }
+    pairs.sort((p, q) => p.d - q.d);
+    for (const margin of [RG * 2.5, RG * 1.5, RG, RG * 0.5, 0]) {
+      const g = regionGrid(0.4 + margin, true);
+      for (const pr of pairs) {
+        const A = arms[pr.i], B = arms[pr.j];
+        const b = Uint8Array.from(g.blocked);
+        clearDiscR(b, A.x, A.y, (A.r || DOT) + RG * 2);
+        clearDiscR(b, B.x, B.y, (B.r || DOT) + RG * 2);
+        const mid = rgBfs(b, A, B);
+        if (!mid) continue;
+        const raw = [{ x: A.x, y: A.y }].concat(mid, [{ x: B.x, y: B.y }]);
+        const path = resample(raw, SEG);
+        if (path.length < 3) continue;
+        if (!pathStaysInFace(gFace, label, path, A, B)) continue;
+        const cum = cumOf(path);
+        const total = cum[cum.length - 1];
+        if (total < MIN_LEN) continue;
+        const found = markOnPath(path, cum, total, blockedTight, MARK_TICKS);
+  if (!found) continue;
+        return { A, B, result: { path, mark: markOnCurve(found.p, found.tangent, found.tick) } };
+      }
+    }
+  }
+
+  // Nothing tidy fits anywhere. The position still has a legal line, so
+  // route through the widest point of each room and put the mark there at
+  // whatever size the room allows. The line is legal; it just looks crowded.
+  const gRoom = regionGrid(0.4, false);
+  const dt = distMap(regionGrid(0.4, true).blocked);
+  for (const [label, list] of rooms) {
+    const pairs = [];
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      pairs.push({ i: list[i], j: list[j], d: dist(arms[list[i]], arms[list[j]]) });
+    }
+    pairs.sort((p, q) => p.d - q.d);
+    for (const pr of pairs) {
+      const A = arms[pr.i], B = arms[pr.j];
+      const b = Uint8Array.from(gRoom.blocked);
+      clearDiscR(b, A.x, A.y, (A.r || DOT) + RG * 2);
+      clearDiscR(b, B.x, B.y, (B.r || DOT) + RG * 2);
+      const mid = rgBfs(b, A, B);
+      if (!mid) continue;
+      const raw = [{ x: A.x, y: A.y }].concat(mid, [{ x: B.x, y: B.y }]);
+      const path = resample(raw, SEG);
+      if (path.length < 3) continue;
+      if (!pathStaysInFace(gRoom, label, path, A, B)) continue;
+      const cum = cumOf(path);
+      const total = cum[cum.length - 1];
+      if (total < MIN_LEN) continue;
+      let best = null, bc = -1;
+      for (let d = 0; d <= total; d += Math.max(2, RG)) {
+        const { p, ang } = pointAtDist(path, cum, d);
+        const c = dt[cellOfPoint(p)];
+        if (c > bc) { bc = c; best = { p, ang }; }
+      }
+      if (!best) continue;
+      const tick = Math.max(1.4, Math.min(TICK, bc * RG * 0.6));
+      return { A, B, result: { path, mark: markOnCurve(best.p, best.ang, tick) } };
+    }
+  }
+  return null;
+}
+
+// A player's own stroke that never touches a wall is legal even when it is
+// squeezed into a pocket narrower than the tidy clearances: accept it and
+// let the mark shrink as needed.
+function squeezedStroke(path, cum, total, sRef, eRef) {
+  const n = path.length;
+  for (let i = 0; i + 1 < n; i++) {
+    for (let j = i + 3; j + 1 < n; j++) {
+      if (segInt(path[i], path[i + 1], path[j], path[j + 1])) return null;   // crosses itself
+    }
+  }
+  const blockedTight = regionGrid(0.35, true).blocked;
+  for (let i = 0; i < n; i++) {
+    if (cum[i] <= ANCHOR_ZONE || total - cum[i] <= ANCHOR_ZONE) continue;
+    if (blockedTight[cellOfPoint(path[i])]) return null;
+  }
+  const found = markOnPath(path, cum, total, blockedTight, MARK_TICKS);
+  if (!found) return null;
+  return { path, mark: markOnCurve(found.p, found.tangent, found.tick) };
+}
+
+// A legal move somewhere on the board: arcs first (quick, tidy), then the
+// region planner, then the old free-space planner as a last resort.
+function findAnyMove(shuffle) {
+  const mv = arcFindMove(shuffle, 150);      // tidy arcs, but only if quick
+  if (mv) return mv;
+  const rv = regionFindMove(shuffle);
+  if (rv) return rv;
+  return gridFindMove(shuffle);              // last resort
+}
+
+// End of game. Free ends always number four per cross and every face keeps
+// at least one of them, so a position has a move exactly while the number
+// of faces is smaller than the number of free ends. (Counted live from the
+// same numbers the table shows.)
+function anyLegalMove() {
+  const st = stats();
+  return st.F < st.arms;
+}
 
 // The "no moves left" search can take a moment on a crowded board, so the
 // stroke is drawn first and the check runs just after it.
