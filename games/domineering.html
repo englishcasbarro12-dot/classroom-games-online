@@ -307,16 +307,16 @@ function render() {
       if (!(mask & (1 << i)) && !over) {
         const target = placementAt(r, c, turn);
         d.onmouseenter = () => {
-          if (target === null) {
-            d.classList.add("hover");
-            d.firstChild && d.firstChild.classList.add("bad");
-            return;
-          }
           for (let j = 0; j < rows * cols; j++) {
             const cell = board.children[j];
             if (!cell) continue;
             cell.classList.remove("hover");
-            cell.firstChild && cell.firstChild.classList.remove("bad");
+            cell.firstChild && cell.firstChild.classList.remove("bad", "r");
+          }
+          if (target === null) {
+            d.classList.add("hover");
+            d.firstChild && d.firstChild.classList.add("bad");
+            return;
           }
           for (let j = 0; j < rows * cols; j++) {
             if (target & (1 << j)) {
@@ -363,7 +363,9 @@ function render() {
     t.className = "win";
     t.textContent = winner + " wins";
     el("overTitle").textContent = winner + " wins";
-    el("overText").textContent = loser + " has no legal move, so " + winner + " made the last move.";
+    el("overText").textContent = history.length === 0
+      ? loser + " has no legal move to start."
+      : loser + " has no legal move, so " + winner + " made the last move.";
     el("over").classList.add("show");
     el("againBtn").classList.add("primary");
   } else {
@@ -407,6 +409,7 @@ el("fsBtn").addEventListener("click", () => {
   } else if (document.exitFullscreen) document.exitFullscreen();
 });
 document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
   if (e.key === "u" || e.key === "U") undo();
   if (e.key === "n" || e.key === "N") newGame();

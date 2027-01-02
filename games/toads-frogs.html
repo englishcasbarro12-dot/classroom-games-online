@@ -421,7 +421,9 @@ function render() {
     t.className = "win";
     t.textContent = winner + " wins";
     el("overTitle").textContent = winner + " wins";
-    el("overText").textContent = loser + " has no legal move, so " + winner + " made the last move.";
+    el("overText").textContent = history.length === 0
+      ? loser + " has no legal move to start."
+      : loser + " has no legal move, so " + winner + " made the last move.";
     el("over").classList.add("show");
     el("againBtn").classList.add("primary");
   } else {
@@ -443,12 +445,9 @@ function renderValues() {
       "[" + b.replace(/_/g, "\u00a0") + "] = " + notation(one) +
       (v ? " = " + rfmt(v) : "") + " &nbsp;" + outcome(one) + "</span>");
   });
-  const nums = pos.map(b => valueOf([b]));
-  const allNum = nums.every(v => v);
-  const sumLine = allNum
-    ? (pos.length === 1
-        ? "value = " + rfmt(nums[0])
-        : "sum of the values = " + rfmt(nums.reduce((a, v) => radd(a, v), rat(0, 1))))
+  const whole = valueOf(pos);
+  const sumLine = whole
+    ? (pos.length === 1 ? "value = " + rfmt(whole) : "sum = " + rfmt(whole))
     : "not a number (a hot position)";
   box.innerHTML =
     '<div class="vrow">' + parts.join("") + "</div>" +
@@ -478,6 +477,7 @@ el("fsBtn").addEventListener("click", () => {
   } else if (document.exitFullscreen) document.exitFullscreen();
 });
 document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
   if (e.key === "u" || e.key === "U") undo();
   if (e.key === "n" || e.key === "N") newGame();

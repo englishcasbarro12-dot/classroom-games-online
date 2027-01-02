@@ -255,6 +255,7 @@ function clearStalk(si) {
   turn = "L";
   over = false;
   el("over").classList.remove("show");
+  el("status").textContent = "Stalk cleared \u2014 Left to move.";
   render();
 }
 
@@ -324,13 +325,21 @@ function render() {
   });
 
   const t = el("turn");
-  if (over) {
+  // an empty starting position is nobody's win: just say who is stuck
+  const blankStart = over && stalks.every(s => s.length === 0) && history.length === 0;
+  if (blankStart) {
+    t.className = turn === "L" ? "left" : "right";
+    t.textContent = (turn === "L" ? "Left" : "Right") + " to move";
+    el("over").classList.remove("show");
+  } else if (over) {
     const winner = turn === "L" ? "Right" : "Left";
     const loser = turn === "L" ? "Left" : "Right";
     t.className = "win";
     t.textContent = winner + " wins";
     el("overTitle").textContent = winner + " wins";
-    el("overText").textContent = loser + " has no edge to cut, so " + winner + " made the last cut.";
+    el("overText").textContent = history.length === 0
+      ? (loser === "Left" ? "Left has no edge to cut to start." : "Right has no edge to cut to start.")
+      : loser + " has no edge to cut, so " + winner + " made the last cut.";
     el("over").classList.add("show");
     el("againBtn").classList.add("primary");
   } else {
@@ -391,6 +400,7 @@ el("fsBtn").addEventListener("click", () => {
   } else if (document.exitFullscreen) document.exitFullscreen();
 });
 document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
   if (e.key === "u" || e.key === "U") undo();
   if (e.key === "n" || e.key === "N") newGame();
