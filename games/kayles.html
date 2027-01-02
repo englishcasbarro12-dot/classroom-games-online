@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kayles — Classroom Game</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --ink: #e2e8f0; --dim: #94a3b8;
+    --line: #334155; --accent: #6366f1; --p1: #34d399; --p2: #c084fc;
+    --pin: #ef4444; --pinSel: #6366f1; --pinOff: #334155;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .title { font-size: 1.15rem; font-weight: 800; line-height: 1.05; }
+  .title span { display: block; font-size: .74rem; font-weight: 500; color: var(--dim); }
+  #turn { font-weight: 800; font-size: 1.15rem; padding: 4px 14px; border-radius: 999px;
+    background: #0f172a; border: 2px solid var(--line); white-space: nowrap; }
+  #turn.p1 { color: var(--p1); border-color: rgba(52,211,153,.6); }
+  #turn.p2 { color: var(--p2); border-color: rgba(192,132,252,.6); }
+  #turn.win { color: #fff; background: #14532d; border-color: var(--p1); }
+  .actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-left: auto; }
+  .btn { background: #0f172a; color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 11px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+  .btn:hover:not(:disabled) { background: #273449; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.on { background: #14532d; border-color: var(--p1); color: #d1fae5; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #4f46e5; }
+  select { background: #0f172a; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 6px; font-size: .78rem; font-weight: 700; }
+
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; padding: 12px 16px; position: relative; }
+  .boardwrap { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 100%; }
+  .pins { display: flex; gap: clamp(4px, 1vw, 12px); align-items: flex-end; justify-content: center;
+    flex-wrap: wrap; padding: 10px 6px; }
+  .pin { width: clamp(30px, 6vw, 62px); height: clamp(64px, 15vh, 118px);
+    border: 2px solid #7f1d1d; border-radius: 999px 999px 10px 10px; background: var(--pin);
+    color: #fff; font-weight: 800; font-size: clamp(.85rem, 1.5vw, 1.15rem);
+    display: flex; align-items: flex-start; justify-content: center; padding-top: .5em;
+    cursor: pointer; transition: transform .12s, background .15s, opacity .15s;
+    box-shadow: inset 0 -6px 0 rgba(0,0,0,.15); }
+  .pin:hover:not(:disabled):not(.off) { transform: translateY(-4px); }
+  .pin.sel { background: var(--pinSel); border-color: #a5b4fc; transform: translateY(-10px); }
+  .pin.off { background: var(--pinOff); border-color: #1e293b; color: transparent; cursor: default;
+    opacity: .45; box-shadow: none; height: clamp(30px, 6vh, 40px); border-radius: 999px; }
+  .pin:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+  .under { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .status { font-size: .85rem; color: var(--dim); min-height: 1.2em; text-align: center; max-width: 760px; }
+  #numbers { display: none; width: min(760px, 96vw); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: .9rem; }
+  #numbers.show { display: block; }
+  #numbers .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: center; }
+  #numbers .badge { background: #0f172a; border: 1px solid var(--line); border-radius: 8px;
+    padding: 4px 10px; font-weight: 800; }
+  #numbers .small { color: var(--dim); font-size: .8rem; text-align: center; margin-top: 6px; }
+
+  footer { padding: 6px 14px; background: var(--panel); border-top: 1px solid var(--line);
+    font-size: .8rem; color: var(--dim); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  footer .keys { margin-left: auto; white-space: nowrap; }
+  kbd { background: #0f172a; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
+    font-family: inherit; font-size: .72rem; color: var(--ink); }
+
+  #over { position: absolute; inset: 0; display: none; place-items: center;
+    background: rgba(2, 6, 23, .74); z-index: 5; }
+  #over.show { display: grid; }
+  #over .box { background: var(--panel); border: 1px solid #475569; border-radius: 14px;
+    padding: 18px 26px; text-align: center; max-width: 90%; }
+  #over h2 { margin: 0 0 6px; font-size: 1.5rem; }
+  #over p { margin: 0 0 12px; color: var(--dim); }
+
+  @media (max-width: 640px) {
+    header { gap: 8px; }
+    .actions { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">Kayles<span>Knock down 1 pin, or 2 neighbours</span></div>
+    <div id="turn" class="p1" role="status" aria-live="polite">Player 1</div>
+    <label style="font-size:.78rem;color:var(--dim);font-weight:700;">Pins
+      <select id="pinCount" aria-label="Number of pins"></select>
+    </label>
+    <div class="actions">
+      <button class="btn" id="numsBtn" aria-pressed="false" title="Show the Grundy number (teacher toggle)">Numbers</button>
+      <button class="btn" id="undoBtn" disabled>Undo</button>
+      <button class="btn" id="newBtn">New game</button>
+      <button class="btn" id="fsBtn">Full screen</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div class="boardwrap">
+      <div class="pins" id="pins" role="group" aria-label="Kayles pins"></div>
+      <div class="under">
+        <button class="btn primary" id="knockBtn" disabled>Knock down selected</button>
+        <div class="status" id="status">Click 1 pin, or 2 adjacent pins.</div>
+      </div>
+      <div id="numbers" aria-live="polite"></div>
+    </div>
+
+    <div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle" aria-describedby="overText">
+      <div class="box">
+        <h2 id="overTitle">Player 1 wins</h2>
+        <p id="overText"></p>
+        <button class="btn" id="againBtn">Play again</button>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span id="hint"><b>Kayles:</b> click a pin to select it, click its neighbour to add it, then <b>Knock down selected</b>. The last pin wins.</span>
+    <span class="keys"><kbd>U</kbd> undo <kbd>N</kbd> new <kbd>F</kbd> full screen <kbd>Enter</kbd> knock</span>
+  </footer>
+</div>
+
+<script>
+/* Kayles on one screen for pairs. 1 pin or 2 adjacent pins per turn; the
+   player who knocks down the last pin wins. Numbers are hidden by default. */
+(function () {
+  'use strict';
+  var G = [0, 1, 2, 3, 1, 4, 3, 2, 1, 4, 2, 6, 4];  // Kayles K0..K12
+  var el = function (id) { return document.getElementById(id); };
+
+  var pinsEl = el('pins'), turnEl = el('turn'), statusEl = el('status');
+  var numsEl = el('numbers'), knockBtn = el('knockBtn');
+  var state = { n: 9, pins: [], turn: 1, over: false, winner: 0, sel: [], moves: 0, history: [] };
+  var showNumbers = false;
+
+  function fillCounts() {
+    for (var n = 5; n <= 12; n++) {
+      var o = document.createElement('option');
+      o.value = String(n); o.textContent = String(n);
+      if (n === 9) o.selected = true;
+      el('pinCount').appendChild(o);
+    }
+  }
+
+  function snapshot() {
+    state.history.push(JSON.stringify({
+      n: state.n, pins: state.pins.slice(), turn: state.turn, over: state.over,
+      winner: state.winner, moves: state.moves
+    }));
+  }
+
+  function undo() {
+    if (!state.history.length) return;
+    var s = JSON.parse(state.history.pop());
+    state.n = s.n; state.pins = s.pins; state.turn = s.turn; state.over = s.over;
+    state.winner = s.winner; state.moves = s.moves; state.sel = [];
+    render();
+  }
+
+  function newGame(n) {
+    state.n = n || state.n || 9;
+    state.pins = [];
+    for (var i = 0; i < state.n; i++) state.pins.push(true);
+    state.turn = 1; state.over = false; state.winner = 0; state.sel = [];
+    state.moves = 0; state.history = [];
+    el('pinCount').value = String(state.n);
+    render();
+  }
+
+  function segments() {
+    var out = [], run = 0;
+    for (var i = 0; i < state.pins.length; i++) {
+      if (state.pins[i]) run++;
+      else if (run) { out.push(run); run = 0; }
+    }
+    if (run) out.push(run);
+    return out;
+  }
+
+  function grundy() {
+    return segments().reduce(function (a, len) { return a ^ (G[len] || 0); }, 0);
+  }
+
+  function anyPin() { return state.pins.some(Boolean); }
+
+  var inertOn = false;
+  function setBackgroundInert(on) {
+    if (on === inertOn) return;
+    inertOn = on;
+    [document.querySelector('header'), document.querySelector('footer'),
+     document.querySelector('#pins'), document.querySelector('#knockBtn'),
+     document.querySelector('#numbers')].forEach(function (node) {
+      if (!node) return;
+      if (on) node.setAttribute('inert', '');
+      else node.removeAttribute('inert');
+    });
+  }
+
+  function render() {
+    pinsEl.innerHTML = '';
+    for (var i = 0; i < state.n; i++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pin' + (state.pins[i] ? '' : ' off') + (state.sel.indexOf(i) >= 0 ? ' sel' : '');
+      b.textContent = String(i + 1);
+      b.setAttribute('aria-label', 'Pin ' + (i + 1) + (state.pins[i] ? '' : ' (down)'));
+      b.setAttribute('aria-pressed', state.sel.indexOf(i) >= 0 ? 'true' : 'false');
+      b.disabled = state.over || !state.pins[i];
+      b.dataset.i = i;
+      b.addEventListener('click', onPin);
+      pinsEl.appendChild(b);
+    }
+
+    knockBtn.disabled = state.over || state.sel.length === 0;
+    el('undoBtn').disabled = state.history.length === 0;
+
+    turnEl.textContent = state.over && state.winner ? 'Player ' + state.winner + ' wins' : 'Player ' + state.turn;
+    turnEl.className = state.over && state.winner ? 'win' : ('p' + state.turn);
+
+    if (state.over && state.winner) {
+      el('overTitle').textContent = 'Player ' + state.winner + ' wins';
+      el('overText').textContent = 'Last pin knocked down on move ' + state.moves + '.';
+      el('over').classList.add('show');
+      setBackgroundInert(true);
+      if (document.activeElement !== el('againBtn')) el('againBtn').focus({ preventScroll: true });
+    } else {
+      el('over').classList.remove('show');
+      setBackgroundInert(false);
+    }
+
+    if (state.over) statusEl.textContent = '';
+    else if (state.sel.length === 0) statusEl.textContent = 'Click 1 pin, or 2 adjacent pins.';
+    else if (state.sel.length === 1) statusEl.textContent = 'One pin selected: click its neighbour to add it, or knock it down.';
+    else statusEl.textContent = 'Two neighbours selected: knock them down.';
+
+    if (showNumbers) {
+      var segs = segments();
+      var g = grundy();
+      numsEl.classList.add('show');
+      numsEl.innerHTML =
+        '<div class="row"><span class="badge">Rows: ' +
+        (segs.length ? segs.map(function (s) { return 'K' + s; }).join(' + ') : 'none') +
+        '</span><span class="badge">G = ' + g + '</span></div>' +
+        '<div class="small">' + (segs.length
+          ? segs.map(function (s) { return (G[s] || 0); }).join(' &oplus; ') + ' = ' + g
+          : 'No pins left: G = 0') + '</div>';
+    } else {
+      numsEl.classList.remove('show');
+      numsEl.innerHTML = '';
+    }
+  }
+
+  function onPin(ev) {
+    if (state.over) return;
+    var i = parseInt(ev.currentTarget.dataset.i, 10);
+    if (!state.pins[i]) return;
+    var at = state.sel.indexOf(i);
+    if (at >= 0) {
+      state.sel.splice(at, 1);
+    } else if (state.sel.length === 0) {
+      state.sel = [i];
+    } else if (state.sel.length === 1) {
+      if (Math.abs(state.sel[0] - i) === 1) state.sel.push(i);
+      else state.sel = [i];
+    } else {
+      state.sel = [i];
+    }
+    render();
+  }
+
+  function knock() {
+    if (state.over || state.sel.length === 0) return;
+    snapshot();
+    state.sel.forEach(function (i) { state.pins[i] = false; });
+    state.moves++;
+    state.sel = [];
+    if (!anyPin()) {
+      state.over = true;
+      state.winner = state.turn;
+    } else {
+      state.turn = state.turn === 1 ? 2 : 1;
+    }
+    render();
+  }
+
+  fillCounts();
+  el('pinCount').addEventListener('change', function (ev) {
+    newGame(parseInt(ev.target.value, 10));
+  });
+  knockBtn.addEventListener('click', knock);
+  el('undoBtn').addEventListener('click', undo);
+  el('newBtn').addEventListener('click', function () { newGame(state.n); });
+  el('againBtn').addEventListener('click', function () { newGame(state.n); });
+  el('numsBtn').addEventListener('click', function () {
+    showNumbers = !showNumbers;
+    el('numsBtn').classList.toggle('on', showNumbers);
+    el('numsBtn').setAttribute('aria-pressed', showNumbers ? 'true' : 'false');
+    render();
+  });
+  el('fsBtn').addEventListener('click', function () {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else {
+      var root = document.documentElement;
+      var req = root.requestFullscreen && root.requestFullscreen();
+      if (req && req.catch) req.catch(function () {});
+    }
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+    if (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+    var k = ev.key.toLowerCase();
+    if (k === 'u') { undo(); ev.preventDefault(); }
+    else if (k === 'n') { newGame(state.n); ev.preventDefault(); }
+    else if (k === 'f') { el('fsBtn').click(); ev.preventDefault(); }
+    else if (k === 'enter') { if (!knockBtn.disabled) { knock(); ev.preventDefault(); } }
+  });
+
+  newGame(9);
+})();
+</script>
+</body>
+</html>
