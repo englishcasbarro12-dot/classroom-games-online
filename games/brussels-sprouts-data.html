@@ -233,7 +233,7 @@ const DOT = 5;                // radius of an open-end dot
 const HIT = 22;               // how close to an open end counts as grabbing it
 const SEG = 4;                // resample step for legality tests
 const MIN_LEN = 14;           // a curve shorter than this is not accepted
-const ANCHOR_ZONE = 14;       // arclength at each end allowed to sit on its own spot's bar
+const ANCHOR_ZONE = 6;        // arclength at each end allowed to sit on its own spot's bar (TICK is 12)
 const CLEAR_SPOT = 3;         // clearance around a spot's hash mark
 const CLEAR_ARM = DOT + 2;    // clearance around an open-end dot
 const CLEAR_CURVE = 2.5;      // visible gap between separate curves
@@ -256,6 +256,7 @@ let history = [];
 let drag = null;
 let hover = null;
 let finished = false;
+let addedAt = -1;               // history length when the last row was saved
 let winner = 0;
 
 /* ---------------- geometry helpers ---------------- */
@@ -379,6 +380,7 @@ function initGame(n) {
   finished = false;
   winner = 0;
   checkSeq++;
+  addedAt = -1;
   drag = null;
   hover = null;
   const gap = nSeeds > 1 ? Math.min(460, (W - 320) / (nSeeds - 1)) : 0;
@@ -462,7 +464,7 @@ function strokeCurve(pts, color, width, dashed) {
 function drawVertex(v, vi) {
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#f8fafc';
-  ctx.lineWidth = 7;
+  ctx.lineWidth = 5;
   ctx.beginPath();
   for (const b of vertexBars(v)) {
     ctx.moveTo(b.x1, b.y1);
@@ -503,11 +505,11 @@ function draw() {
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, W - 2, H - 2);
 
-  for (const c of curves) strokeCurve(c.pts, c.player === 1 ? '#38bdf8' : '#fbbf24', 6, false);
+  for (const c of curves) strokeCurve(c.pts, c.player === 1 ? '#38bdf8' : '#fbbf24', 4, false);
 
   if (drag) {
     const live = drag.pts.concat([drag.ptr]);
-    strokeCurve(live, '#7dd3fc', 5, true);
+    strokeCurve(live, '#7dd3fc', 4, true);
   }
 
   vertices.forEach(drawVertex);
@@ -603,7 +605,7 @@ function pathIsLegal(path, sRef, eRef, cum, total, tight) {
       const p = path[i];
       if (p.x < cb.x1 - cv || p.x > cb.x2 + cv ||
           p.y < cb.y1 - cv || p.y > cb.y2 + cv) continue;
-      for (let j = 0; j < o.length; j++) if (dist(p, o[j]) < cv) return false;
+      for (let j = 0; j + 1 < o.length; j++) if (segDist(p, o[j], o[j + 1]) < cv) return false;
     }
   }
 
@@ -1081,7 +1083,7 @@ function findAnyMove(shuffle) {
 }
 
 // The end-of-game check: the planner alone, region by region, no arc scan.
-function anyLegalMove() { return !!gridFindMove(false); }
+function anyLegalMove() { return !!(gridFindMove(false) || arcFindMove(false)); }
 
 // The "no moves left" search can take a moment on a crowded board, so the
 // stroke is drawn first and the check runs just after it.
@@ -1134,6 +1136,7 @@ function commitMove(startRef, endRef, result) {
   });
 
   player = player === 1 ? 2 : 1;
+  addedAt = -1;
 
   finished = false;
   winner = 0;
@@ -1230,6 +1233,7 @@ function endDrag(ev, cancelled) {
   commitMove({ vi: d.vi, ai: d.ai }, hit, result);
 }
 
+cvs.addEventListener('lostpointercapture', () => { if (drag) { drag = null; hover = null; setHint('Line cancelled.'); draw(); } });
 cvs.addEventListener('pointerup', ev => endDrag(ev, false));
 cvs.addEventListener('pointercancel', ev => endDrag(ev, true));
 
@@ -1259,7 +1263,7 @@ function updateUI() {
   document.getElementById('undoBtn').disabled = history.length === 0;
   const addBtn = document.getElementById('addBtn');
   addBtn.classList.toggle('ready', finished && curves.length > 0);
-  addBtn.disabled = curves.length === 0;
+  addBtn.disabled = curves.length === 0 || addedAt === history.length;
 }
 
 document.querySelectorAll('.seeds button').forEach(b => {
@@ -1282,6 +1286,7 @@ document.getElementById('undoBtn').addEventListener('click', () => {
   if (!history.length) return;
   cancelDrag();
   checkSeq++;
+  addedAt = -1;
   const snap = JSON.parse(history.pop());
   vertices = snap.vertices;
   curves = snap.curves;
@@ -1340,11 +1345,25 @@ function note(msg) {
   else setHint(msg || '');
 }
 
+const ROW_FIELDS = ['n', 'm', 'V', 'E', 'F', 'arms', 'X'];
+
+function cleanRow(r) {
+  if (!r || typeof r !== 'object') return null;
+  const out = {};
+  for (const k of ROW_FIELDS) {
+    const v = Number(r[k]);
+    if (!Number.isFinite(v)) return null;          // drop rows we cannot read
+    out[k] = v;
+  }
+  out.done = r.done === 0 ? 0 : 1;                 // rows saved before `done` existed count as finished
+  return out;
+}
+
 function loadRows() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    rows = Array.isArray(parsed) ? parsed.filter(r => r && typeof r.n === 'number') : [];
+    rows = Array.isArray(parsed) ? parsed.map(cleanRow).filter(Boolean) : [];
   } catch (e) {
     rows = [];
   }
@@ -1362,9 +1381,14 @@ function tableText() {
   return lines.join('\n');
 }
 
+function csvCell(v) {
+  const t = String(v);
+  return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+}
+
 function tableCSV() {
-  const lines = [HEAD.join(',')];
-  for (const r of rows) lines.push([r.n, r.m, r.V, r.E, r.F, r.arms, r.X].join(','));
+  const lines = [HEAD.map(csvCell).join(',')];
+  for (const r of rows) lines.push([r.n, r.m, r.V, r.E, r.F, r.arms, r.X].map(csvCell).join(','));
   return lines.join('\n');
 }
 
@@ -1374,13 +1398,13 @@ function renderTable() {
   } else {
     elRows.innerHTML = rows.map((r, i) =>
       '<tr>' +
-      '<td class="n">' + r.n + '</td>' +
-      '<td>' + r.m + '</td>' +
-      '<td>' + r.V + '</td>' +
-      '<td>' + r.E + '</td>' +
-      '<td>' + r.F + '</td>' +
-      '<td>' + r.arms + '</td>' +
-      '<td>' + r.X + '</td>' +
+      '<td class="n">' + Number(r.n) + '</td>' +
+      '<td class="m">' + Number(r.m) + '</td>' +
+      '<td>' + Number(r.V) + '</td>' +
+      '<td>' + Number(r.E) + '</td>' +
+      '<td>' + Number(r.F) + '</td>' +
+      '<td>' + Number(r.arms) + '</td>' +
+      '<td>' + Number(r.X) + '</td>' +
       '<td class="del"><button class="del" data-i="' + i + '" title="Remove this row" aria-label="Remove this row">&#215;</button></td>' +
       '</tr>').join('');
   }
@@ -1392,8 +1416,8 @@ function renderTable() {
 
 function renderChips() {
   let html = '';
-  for (let n = 2; n <= 6; n++) {
-    const done = rows.some(r => r.n === n);
+  for (let n = 1; n <= 6; n++) {
+    const done = rows.some(r => r.n === n && r.done !== 0);
     html += '<span class="chip' + (done ? ' done' : '') + '">n = ' + n + (done ? ' ✓' : '') + '</span>';
   }
   elChips.innerHTML = html;
@@ -1413,7 +1437,8 @@ elRows.addEventListener('click', ev => {
 document.getElementById('addBtn').addEventListener('click', () => {
   if (!curves.length) return;
   const st = stats();
-  rows.push({ n: nSeeds, m: curves.length, V: st.V, E: st.E, F: st.F, arms: st.arms, X: st.X });
+  rows.push({ n: nSeeds, m: curves.length, V: st.V, E: st.E, F: st.F, arms: st.arms, X: st.X, done: finished ? 1 : 0 });
+  addedAt = history.length;
   saveRows();
   renderTable();
   note(finished
@@ -1476,10 +1501,10 @@ document.getElementById('findBtn').addEventListener('click', () => {
   setHint('Looking for a line from one green dot to another…');
   btn.disabled = true;
   setTimeout(() => {
-    btn.disabled = false;
-    if (finished) return;
+    if (finished) { btn.disabled = false; return; }
     const move = findAnyMove(true);
     if (!move) {
+      btn.disabled = false;
       checkSeq++;
       finished = true;
       winner = player === 1 ? 2 : 1;
@@ -1489,6 +1514,7 @@ document.getElementById('findBtn').addEventListener('click', () => {
       return;
     }
     commitMove({ vi: move.A.vi, ai: move.A.ai }, { vi: move.B.vi, ai: move.B.ai }, move.result);
+    btn.disabled = false;
   }, 20);
 });
 
